@@ -106,17 +106,24 @@
     background: var(--accent); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent);
   }
   #controls input[type="range"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 8px; }
+  /* Quiet utility row: paper link on the left, Reset on the right (shown only after a slider moves) */
   #util { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; max-width: 420px; margin-top: -2px; }
-  #paper, #reset { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); text-decoration: none; cursor: pointer; border-radius: 8px; }
+  #links { display: flex; align-items: center; gap: 14px; }
+  #paper, #sim, #reset {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px;
+    border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted);
+    text-decoration: none; cursor: pointer; border-radius: 8px;
+  }
   #paper span { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: var(--accent); }
   #reset { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
   #reset[hidden] { display: inline-flex; visibility: hidden; }
-  #paper:focus-visible, #reset:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  #paper:focus-visible, #sim:focus-visible, #reset:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  @media (hover: hover) { #paper:hover, #sim:hover { color: var(--ink); } #reset:hover { text-decoration-color: var(--ink); } }
 
   /* Landscape phones: the panel moves to the right so the stage keeps the full height. */
   @media (max-height: 520px) and (orientation: landscape) {
     body { flex-direction: row; }
-    footer { width: 50%; min-width: 280px; max-width: 340px; justify-content: center; gap: 6px; padding: 8px 12px; }
+    footer { width: 50%; min-width: 280px; max-width: 340px; justify-content: center; gap: 4px; padding: 6px 12px; }
     #controls { column-gap: 8px; }
     #caption { min-height: 46px; }
     #caption h1 { font-size: 16px; }
@@ -152,7 +159,10 @@
       <button type="button" id="mode-4" data-mode="4" aria-pressed="true" aria-label="4D, imaginary unit"><span class="sym">i</span><span class="dim">4D</span></button>
     </div>
     <div id="util">
-      <a id="paper" href="https://savithcj.github.io/four-constants/defining-intelligence.pdf" target="_blank" rel="noopener">Defining Intelligence <span>PDF</span></a>
+      <nav id="links" aria-label="Paper">
+        <a id="paper" href="defining-intelligence.pdf" target="_blank" rel="noopener" aria-label="Defining Intelligence, the paper, PDF">Paper <span>PDF</span></a>
+        <a id="sim" href="enlightenment-simulator.html" target="_blank" rel="noopener" aria-label="The Enlightenment Simulator, from the paper">Simulator</a>
+      </nav>
       <button type="button" id="reset" hidden>Reset sliders</button>
     </div>
   </footer>

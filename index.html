@@ -359,15 +359,44 @@
     if (!audio) return;
     audio.layers.forEach(function (g, n) { g.gain.setTargetAtTime(n < mode ? 1 : 0, audio.ctx.currentTime, 0.35); });
   }
+  // iPhones mute Web Audio when the ring/silent switch is on, because they treat it as ambient sound.
+  // Declaring the page as media playback makes it follow the volume buttons instead.
+  var silentLoop = null;
+  function playThroughSilentSwitch(on) {
+    try {
+      if (navigator.audioSession) { navigator.audioSession.type = on ? "playback" : "auto"; return; }
+      // Older iOS has no audioSession: a looping silent clip puts the page in playback mode
+      var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      if (!ios) return;
+      if (!silentLoop) {
+        var n = 4000, wav = new DataView(new ArrayBuffer(44 + n)), put = function (o, t) { for (var i = 0; i < t.length; i++) wav.setUint8(o + i, t.charCodeAt(i)); };
+        put(0, "RIFF"); wav.setUint32(4, 36 + n, true); put(8, "WAVEfmt "); wav.setUint32(16, 16, true);
+        wav.setUint16(20, 1, true); wav.setUint16(22, 1, true); wav.setUint32(24, 8000, true); wav.setUint32(28, 8000, true);
+        wav.setUint16(32, 1, true); wav.setUint16(34, 8, true); put(36, "data"); wav.setUint32(40, n, true);
+        for (var k = 0; k < n; k++) wav.setUint8(44 + k, 128); // 8-bit silence
+        silentLoop = new Audio(URL.createObjectURL(new Blob([wav.buffer], { type: "audio/wav" })));
+        silentLoop.loop = true;
+        silentLoop.setAttribute("playsinline", "");
+      }
+      if (on) { var p = silentLoop.play(); if (p && p.catch) p.catch(function () {}); } else silentLoop.pause();
+    } catch (err) {}
+  }
   function runSound(on) {
     clearInterval(soundTimer);
+    playThroughSilentSwitch(on);
     if (on) {
-      audio.ctx.resume();
-      audio.next = audio.ctx.currentTime + 0.08;
-      audio.master.gain.setTargetAtTime(0.9, audio.ctx.currentTime, 0.2);
-      syncLayers();
-      schedule();
-      soundTimer = setInterval(schedule, 25);
+      // phones only start the audio engine after a tap; wait until it confirms before scheduling notes
+      var begin = function () {
+        if (!soundOn || document.hidden) return;
+        clearInterval(soundTimer);
+        audio.next = audio.ctx.currentTime + 0.08;
+        audio.master.gain.setTargetAtTime(0.9, audio.ctx.currentTime, 0.2);
+        syncLayers();
+        schedule();
+        soundTimer = setInterval(schedule, 25);
+      };
+      var ready = audio.ctx.resume();
+      if (ready && ready.then) ready.then(begin, begin); else begin();
     } else {
       audio.master.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.1);
     }

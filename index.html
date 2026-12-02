@@ -16,7 +16,7 @@
     --c2: #2fd6a3; /* e: emerald */
     --c3: #5b8cff; /* pi: blue */
     --c4: #e45bd0; /* i: magenta */
-    --accent: var(--c4);
+    --accent: var(--c1);
     --ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --math: Georgia, "Times New Roman", Times, serif;
   }
@@ -140,28 +140,28 @@
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
-<body data-mode="4">
+<body data-mode="1">
   <main id="stage">
     <div id="error">This device could not start 3D graphics. Try another browser, or turn on hardware acceleration.</div>
   </main>
   <footer>
     <div id="caption" aria-live="polite">
-      <h1 id="cap-title">Imaginary unit</h1>
-      <p id="cap-desc">A 4D torus turned by e<sup>it</sup></p>
+      <h1 id="cap-title">Golden ratio</h1>
+      <p id="cap-desc">A line, cut at 1/φ ≈ 0.618</p>
     </div>
     <div id="controls">
-      <label for="ctl-a" id="lab-a">α speed</label>
-      <input type="range" id="ctl-a" min="0" max="1.5" step="0.05" value="0.55">
-      <output id="out-a" for="ctl-a">0.55</output>
-      <label for="ctl-b" id="lab-b">β speed</label>
-      <input type="range" id="ctl-b" min="0" max="1.5" step="0.05" value="0.35">
-      <output id="out-b" for="ctl-b">0.35</output>
+      <label for="ctl-a" id="lab-a">Cut</label>
+      <input type="range" id="ctl-a" min="0" max="1" step="0.001" value="0.618">
+      <output id="out-a" for="ctl-a">0.618</output>
+      <label for="ctl-b" id="lab-b">Pulse</label>
+      <input type="range" id="ctl-b" min="0" max="0.6" step="0.01" value="0.06">
+      <output id="out-b" for="ctl-b">0.06</output>
     </div>
     <div id="modes" role="group" aria-label="Dimension">
-      <button type="button" id="mode-1" data-mode="1" aria-pressed="false" aria-label="1D, golden ratio"><span class="sym">φ</span><span class="dim">1D</span></button>
+      <button type="button" id="mode-1" data-mode="1" aria-pressed="true" aria-label="1D, golden ratio"><span class="sym">φ</span><span class="dim">1D</span></button>
       <button type="button" id="mode-2" data-mode="2" aria-pressed="false" aria-label="2D, Euler's number"><span class="sym">e</span><span class="dim">2D</span></button>
       <button type="button" id="mode-3" data-mode="3" aria-pressed="false" aria-label="3D, pi"><span class="sym">π</span><span class="dim">3D</span></button>
-      <button type="button" id="mode-4" data-mode="4" aria-pressed="true" aria-label="4D, imaginary unit"><span class="sym">i</span><span class="dim">4D</span></button>
+      <button type="button" id="mode-4" data-mode="4" aria-pressed="false" aria-label="4D, imaginary unit"><span class="sym">i</span><span class="dim">4D</span></button>
     </div>
     <div id="util">
       <a id="paper" href="defining-intelligence.pdf" target="_blank" rel="noopener" aria-label="Defining Intelligence, the whitepaper, PDF">Whitepaper <span>PDF</span></a>
@@ -211,7 +211,7 @@
   var capTitle = document.getElementById("cap-title");
   var capDesc = document.getElementById("cap-desc");
   var buttons = Array.prototype.slice.call(document.querySelectorAll("#modes button"));
-  var mode = 4;
+  var mode = 1;
   var sliders = [document.getElementById("ctl-a"), document.getElementById("ctl-b")];
   var labels = [document.getElementById("lab-a"), document.getElementById("lab-b")];
   var outs = [document.getElementById("out-a"), document.getElementById("out-b")];
@@ -224,6 +224,7 @@
       if (vals[mode][n] !== c.def) changed = true;
     });
     resetBtn.hidden = !changed;
+    applySound();
   }
   function showControls() {
     MODES[mode].ctl.forEach(function (c, n) {
@@ -289,8 +290,28 @@
     var echoBack = ctx.createGain(); echoBack.gain.value = 0.35;
     var bell = ctx.createGain(); bell.connect(layers[3]); bell.connect(echo);
     echo.connect(echoBack); echoBack.connect(echo); echo.connect(layers[3]);
-    audio = { ctx: ctx, master: master, layers: layers, pad: padFilter, bass: bassFilter, bell: bell, step: 0, next: 0 };
+    // slow wobble on the bass, driven by the 3D Spin slider
+    var lfo = ctx.createOscillator(), lfoDepth = ctx.createGain();
+    lfo.frequency.value = 1; lfoDepth.gain.value = 0;
+    lfo.connect(lfoDepth); lfoDepth.connect(bassFilter.frequency); lfo.start();
+    audio = { ctx: ctx, master: master, layers: layers, pad: padFilter, bass: bassFilter, bell: bell, echoBack: echoBack, lfo: lfo, lfoDepth: lfoDepth, step: 0, next: 0 };
+    applySound();
   }
+  // Each dimension's two sliders shape the instrument that dimension adds.
+  // These are the settings that change smoothly; the rest are read note by note in playStep.
+  function applySound() {
+    if (!audio) return;
+    var now = audio.ctx.currentTime;
+    // 2D Growth: brightness of the pad, about 300 Hz to 3600 Hz
+    audio.pad.frequency.setTargetAtTime(300 * Math.pow(12, (vals[2][1] - 0.1) / 0.35), now, 0.1);
+    // 3D Spin: speed of the bass wobble
+    audio.lfo.frequency.setTargetAtTime(Math.max(0.05, vals[3][1] * 4), now, 0.1);
+    audio.lfoDepth.gain.setTargetAtTime(vals[3][1] > 0 ? 260 : 0, now, 0.1);
+    // 4D beta speed: how long the bell's echo keeps repeating
+    audio.echoBack.gain.setTargetAtTime(0.1 + (vals[4][1] / 1.5) * 0.65, now, 0.1);
+  }
+  // spreads n hits as evenly as possible over the 8 steps of a bar
+  function hit(s, n) { return n > 0 && Math.floor((s * n) / 8) !== Math.floor(((s - 1) * n) / 8); }
   function note(dest, type, freq, t, peak, attack, decay, detune) {
     var o = audio.ctx.createOscillator(), g = audio.ctx.createGain();
     o.type = type; o.frequency.value = freq; if (detune) o.detune.value = detune;
@@ -302,18 +323,25 @@
   }
   function playStep(step, t) {
     var bar = Math.floor(step / 8), s = step % 8, c = CHORDS[bar];
-    // 1: plucked arpeggio
-    note(audio.layers[0], "triangle", hz(c.tones[ARP[s]]), t, s === 0 ? 0.2 : 0.14, 0.006, 0.4);
-    // 2: slow string pad, one swell per bar
-    if (s === 0) c.tones.slice(0, 3).forEach(function (m) {
-      note(audio.pad, "sawtooth", hz(m), t, 0.035, 0.9, STEP * 8, -6);
-      note(audio.pad, "sawtooth", hz(m), t, 0.035, 0.9, STEP * 8, 6);
-    });
-    // 3: bass
-    if (s === 0) note(audio.bass, "triangle", hz(c.bass), t, 0.3, 0.01, 1.1);
-    if (s === 5) note(audio.bass, "triangle", hz(c.bass), t, 0.2, 0.01, 0.5);
-    // 4: high bell with echo
-    if (s === 2 || (s === 6 && bar % 2 === 1)) {
+    // 1D arpeggio. Cut picks which note of the bar is accented; Pulse sets how long each note rings.
+    var accent = Math.round(vals[1][0] * 7);
+    note(audio.layers[0], "triangle", hz(c.tones[ARP[s]]), t, s === accent ? 0.24 : 0.12, 0.006, 0.22 + vals[1][1] * 1.6);
+    // 2D string pad, one swell per bar. Arms sets how many voices are stacked.
+    if (s === 0) {
+      var voices = Math.round(vals[2][0]);
+      var pool = [c.tones[0], c.tones[2], c.tones[1], c.tones[3], c.tones[0] - 12, c.tones[2] + 12, c.tones[1] + 12, c.tones[3] + 12];
+      var level = 0.06 / Math.sqrt(voices);
+      pool.slice(0, voices).forEach(function (m) {
+        note(audio.pad, "sawtooth", hz(m), t, level, 0.9, STEP * 8, -6);
+        note(audio.pad, "sawtooth", hz(m), t, level, 0.9, STEP * 8, 6);
+      });
+    }
+    // 3D bass. Angle sets how many notes it plays per bar, from 1 to 5.
+    var bassHits = 1 + Math.round(((vals[3][0] - 90) / 90) * 4);
+    if (hit(s, bassHits)) note(audio.bass, "triangle", hz(c.bass), t, s === 0 ? 0.3 : 0.2, 0.01, s === 0 ? 1.1 : 0.5);
+    // 4D bell with echo. Alpha speed sets how many bells ring per bar, from 0 to 6.
+    var bellHits = Math.round((vals[4][0] / 1.5) * 6);
+    if (hit((s + 6) % 8, bellHits)) {
       var m = c.tones[(bar + s) % 4] + 12;
       note(audio.bell, "sine", hz(m), t, 0.07, 0.004, 1.6);
       note(audio.bell, "sine", hz(m) * 2.76, t, 0.012, 0.004, 0.5);

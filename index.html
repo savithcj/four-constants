@@ -44,13 +44,6 @@
     display: block; touch-action: none; cursor: grab; outline: none;
   }
   #stage canvas:active { cursor: grabbing; }
-  #hint {
-    position: absolute; top: 14px; left: 16px; right: 16px;
-    margin: 0; text-align: center;
-    font-size: 13px; color: var(--muted);
-    pointer-events: none; transition: opacity 0.6s;
-  }
-  #hint.gone { opacity: 0; }
   #error {
     position: absolute; inset: 0; display: none;
     align-items: center; justify-content: center;
@@ -113,6 +106,9 @@
     background: var(--accent); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent);
   }
   #controls input[type="range"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 8px; }
+  #paper { position: absolute; left: 16px; top: 10px; z-index: 1; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: rgba(5, 5, 10, 0.7); color: var(--ink); font-size: 13px; text-decoration: none; }
+  #paper span { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: var(--accent); }
+  #paper:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   #reset {
     position: absolute; right: 16px; bottom: 6px;
     min-height: 44px; padding: 0 16px;
@@ -133,14 +129,13 @@
     #controls input[type="range"] { height: 36px; }
     #modes button { min-height: 50px; }
     #modes button .sym { font-size: 22px; }
-    #hint { top: 8px; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body data-mode="4">
   <main id="stage">
-    <p id="hint">Drag to rotate. Pinch or scroll to zoom.</p>
+    <a id="paper" href="defining-intelligence.pdf" target="_blank" rel="noopener">Defining Intelligence <span>PDF</span></a>
     <button type="button" id="reset" hidden>Reset sliders</button>
     <div id="error">This device could not start 3D graphics. Try another browser, or turn on hardware acceleration.</div>
   </main>
@@ -197,7 +192,6 @@
   [1, 2, 3, 4].forEach(function (m) { vals[m] = MODES[m].ctl.map(function (c) { return c.def; }); });
 
   var stage = document.getElementById("stage");
-  var hint = document.getElementById("hint");
   var capTitle = document.getElementById("cap-title");
   var capDesc = document.getElementById("cap-desc");
   var buttons = Array.prototype.slice.call(document.querySelectorAll("#modes button"));
@@ -257,7 +251,6 @@
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
   } catch (err) {
     document.getElementById("error").style.display = "flex";
-    hint.style.display = "none";
     return;
   }
   renderer.setClearColor(0x05050a, 1);
@@ -304,7 +297,6 @@
     var p = Array.from(pointers.values());
     return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
   }
-  function dismissHint() { hint.classList.add("gone"); }
 
   canvas.addEventListener("pointerdown", function (e) {
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
@@ -325,7 +317,6 @@
     } else if (pointers.size === 2 && pinchStart > 0) {
       view.zoom = clamp(zoomStart * pinchStart / pinchDist(), 0.45, 2.5);
     }
-    if (moved > 6) dismissHint();
   });
   function release(e) {
     if (!pointers.has(e.pointerId)) return;
@@ -342,7 +333,6 @@
   canvas.addEventListener("wheel", function (e) {
     e.preventDefault();
     view.zoom = clamp(view.zoom * Math.exp(e.deltaY * 0.0012), 0.45, 2.5);
-    dismissHint();
   }, { passive: false });
 
   var size = { w: 0, h: 0 };

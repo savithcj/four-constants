@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Four Constants, Four Dimensions</title>
+<style>
+  /* Layout: one full-height stage for the particles, one thumb-reach bar of four buttons below it. */
+  :root {
+    color-scheme: dark;
+    --bg: #05050a;
+    --ink: #f3f1ea;
+    --muted: #9a98a6;
+    --line: rgba(255, 255, 255, 0.14);
+    --c1: #f2b93b; /* phi: gold */
+    --c2: #2fd6a3; /* e: emerald */
+    --c3: #5b8cff; /* pi: blue */
+    --c4: #e45bd0; /* i: magenta */
+    --accent: var(--c4);
+    --ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --math: Georgia, "Times New Roman", Times, serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--ui);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  body[data-mode="1"] { --accent: var(--c1); }
+  body[data-mode="2"] { --accent: var(--c2); }
+  body[data-mode="3"] { --accent: var(--c3); }
+  body[data-mode="4"] { --accent: var(--c4); }
+
+  #stage { position: relative; flex: 1 1 auto; min-height: 0; }
+  #stage canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    display: block; touch-action: none; cursor: grab; outline: none;
+  }
+  #stage canvas:active { cursor: grabbing; }
+  #hint {
+    position: absolute; top: 14px; left: 16px; right: 16px;
+    margin: 0; text-align: center;
+    font-size: 13px; color: var(--muted);
+    pointer-events: none; transition: opacity 0.6s;
+  }
+  #hint.gone { opacity: 0; }
+  #error {
+    position: absolute; inset: 0; display: none;
+    align-items: center; justify-content: center;
+    padding: 24px; text-align: center; color: var(--muted); font-size: 15px; line-height: 1.5;
+  }
+
+  footer {
+    flex: 0 0 auto;
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    padding: 4px 16px 16px;
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  #caption { text-align: center; min-height: 52px; display: flex; flex-direction: column; justify-content: center; }
+  #caption h1 {
+    margin: 0; font-size: 17px; font-weight: 600; letter-spacing: 0.01em;
+    color: var(--accent); transition: color 0.4s;
+  }
+  #caption sup { font-size: 0.75em; line-height: 0; }
+  #caption p { margin: 3px 0 0; font-size: 14px; line-height: 1.35; color: var(--muted); text-wrap: balance; }
+
+  #modes {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+    width: 100%; max-width: 420px;
+  }
+  #modes button {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-height: 60px; padding: 6px 0;
+    border: 1px solid var(--line); border-radius: 14px;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--muted); font: inherit; cursor: pointer;
+    transition: background 0.25s, border-color 0.25s, color 0.25s;
+  }
+  #modes button .sym { font-family: var(--math); font-style: italic; font-size: 26px; line-height: 1; color: var(--ink); }
+  #modes button .dim { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; }
+  #modes button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--ink);
+  }
+  #modes button[aria-pressed="true"] .sym { color: var(--accent); }
+  #modes button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  @media (hover: hover) { #modes button:hover { border-color: rgba(255, 255, 255, 0.35); } }
+
+  #controls { display: grid; grid-template-columns: auto 1fr 46px; align-items: center; column-gap: 10px; width: 100%; max-width: 420px; }
+  #controls label { font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+  #controls output { font-size: 13px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+  #controls input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; min-width: 0; height: 40px; margin: 0; background: transparent; cursor: pointer; touch-action: none;
+  }
+  #controls input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.22); }
+  #controls input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.22); }
+  #controls input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 26px; height: 26px; margin-top: -11px; border-radius: 50%;
+    background: var(--accent); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent);
+  }
+  #controls input[type="range"]::-moz-range-thumb {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--accent); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent);
+  }
+  #controls input[type="range"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 8px; }
+  #reset {
+    position: absolute; right: 16px; bottom: 6px;
+    min-height: 44px; padding: 0 16px;
+    border: 1px solid var(--line); border-radius: 999px; background: rgba(5, 5, 10, 0.7);
+    color: var(--ink); font: inherit; font-size: 13px; cursor: pointer;
+  }
+  #reset[hidden] { display: none; }
+  #reset:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  /* Landscape phones: the panel moves to the right so the stage keeps the full height. */
+  @media (max-height: 520px) and (orientation: landscape) {
+    body { flex-direction: row; }
+    footer { width: 50%; min-width: 280px; max-width: 340px; justify-content: center; gap: 6px; padding: 8px 12px; }
+    #controls { column-gap: 8px; }
+    #caption { min-height: 46px; }
+    #caption h1 { font-size: 16px; }
+    #caption p { font-size: 13px; margin-top: 2px; }
+    #controls input[type="range"] { height: 36px; }
+    #modes button { min-height: 50px; }
+    #modes button .sym { font-size: 22px; }
+    #hint { top: 8px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body data-mode="4">
+  <main id="stage">
+    <p id="hint">Drag to rotate. Pinch or scroll to zoom.</p>
+    <button type="button" id="reset" hidden>Reset sliders</button>
+    <div id="error">This device could not start 3D graphics. Try another browser, or turn on hardware acceleration.</div>
+  </main>
+  <footer>
+    <div id="caption" aria-live="polite">
+      <h1 id="cap-title">Imaginary unit</h1>
+      <p id="cap-desc">A 4D torus turned by e<sup>it</sup></p>
+    </div>
+    <div id="controls">
+      <label for="ctl-a" id="lab-a">α speed</label>
+      <input type="range" id="ctl-a" min="0" max="1.5" step="0.05" value="0.55">
+      <output id="out-a" for="ctl-a">0.55</output>
+      <label for="ctl-b" id="lab-b">β speed</label>
+      <input type="range" id="ctl-b" min="0" max="1.5" step="0.05" value="0.35">
+      <output id="out-b" for="ctl-b">0.35</output>
+    </div>
+    <div id="modes" role="group" aria-label="Dimension">
+      <button type="button" id="mode-1" data-mode="1" aria-pressed="false" aria-label="1D, golden ratio"><span class="sym">φ</span><span class="dim">1D</span></button>
+      <button type="button" id="mode-2" data-mode="2" aria-pressed="false" aria-label="2D, Euler's number"><span class="sym">e</span><span class="dim">2D</span></button>
+      <button type="button" id="mode-3" data-mode="3" aria-pressed="false" aria-label="3D, pi"><span class="sym">π</span><span class="dim">3D</span></button>
+      <button type="button" id="mode-4" data-mode="4" aria-pressed="true" aria-label="4D, imaginary unit"><span class="sym">i</span><span class="dim">4D</span></button>
+    </div>
+  </footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var COUNT = 2000;
+  var PHI = (1 + Math.sqrt(5)) / 2;
+  var PI = Math.PI;
+  var GOLDEN_ANGLE = 2 * PI * (1 - 1 / PHI);
+  var SPIRAL_GROWTH = (2 * Math.log(PHI)) / PI; // ties e and phi together
+
+  function fixed(n) { return function (v) { return v.toFixed(n); }; }
+  // half: half-width and half-height of each shape, used to fit it to any screen
+  // ctl: the two sliders shown for each dimension
+  var MODES = {
+    1: { title: "Golden ratio", desc: "A line, cut at 1/φ ≈ 0.618", half: [4.0, 0.9], ctl: [
+      { label: "Cut", min: 0, max: 1, step: 0.001, def: 0.618, fmt: fixed(3) },
+      { label: "Pulse", min: 0, max: 0.6, step: 0.01, def: 0.06, fmt: fixed(2) } ] },
+    2: { title: "Euler's number", desc: "A spiral growing as r = a·e<sup>bθ</sup>", half: [3.4, 3.4], ctl: [
+      { label: "Arms", min: 1, max: 8, step: 1, def: 5, fmt: fixed(0) },
+      { label: "Growth", min: 0.1, max: 0.45, step: 0.001, def: 0.306, fmt: fixed(3) } ] },
+    3: { title: "Pi", desc: "A sphere, spaced by the golden angle", half: [2.6, 2.6], ctl: [
+      { label: "Angle", min: 90, max: 180, step: 0.1, def: 137.5, fmt: function (v) { return v.toFixed(1) + "°"; } },
+      { label: "Spin", min: 0, max: 2, step: 0.05, def: 0.25, fmt: fixed(2) } ] },
+    4: { title: "Imaginary unit", desc: "A 4D torus turned by e<sup>it</sup>", half: [2.15, 2.15], ctl: [
+      { label: "α speed", min: 0, max: 1.5, step: 0.05, def: 0.55, fmt: fixed(2) },
+      { label: "β speed", min: 0, max: 1.5, step: 0.05, def: 0.35, fmt: fixed(2) } ] }
+  };
+  var vals = {};
+  [1, 2, 3, 4].forEach(function (m) { vals[m] = MODES[m].ctl.map(function (c) { return c.def; }); });
+
+  var stage = document.getElementById("stage");
+  var hint = document.getElementById("hint");
+  var capTitle = document.getElementById("cap-title");
+  var capDesc = document.getElementById("cap-desc");
+  var buttons = Array.prototype.slice.call(document.querySelectorAll("#modes button"));
+  var mode = 4;
+  var sliders = [document.getElementById("ctl-a"), document.getElementById("ctl-b")];
+  var labels = [document.getElementById("lab-a"), document.getElementById("lab-b")];
+  var outs = [document.getElementById("out-a"), document.getElementById("out-b")];
+  var resetBtn = document.getElementById("reset");
+
+  function showValues() {
+    var changed = false;
+    MODES[mode].ctl.forEach(function (c, n) {
+      outs[n].textContent = c.fmt(vals[mode][n]);
+      if (vals[mode][n] !== c.def) changed = true;
+    });
+    resetBtn.hidden = !changed;
+  }
+  function showControls() {
+    MODES[mode].ctl.forEach(function (c, n) {
+      labels[n].textContent = c.label;
+      sliders[n].min = c.min; sliders[n].max = c.max; sliders[n].step = c.step;
+      sliders[n].value = vals[mode][n];
+    });
+    showValues();
+  }
+  sliders.forEach(function (el, n) {
+    el.addEventListener("input", function () { vals[mode][n] = Number(el.value); showValues(); });
+  });
+  resetBtn.addEventListener("click", function () {
+    vals[mode] = MODES[mode].ctl.map(function (c) { return c.def; });
+    showControls();
+  });
+
+  function setMode(m) {
+    mode = m;
+    document.body.setAttribute("data-mode", String(m));
+    capTitle.textContent = MODES[m].title;
+    capDesc.innerHTML = MODES[m].desc; // fixed strings from MODES above
+    buttons.forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-mode") === String(m) ? "true" : "false");
+    });
+    showControls();
+  }
+  buttons.forEach(function (b) {
+    b.addEventListener("click", function () { setMode(Number(b.getAttribute("data-mode"))); });
+  });
+  window.addEventListener("keydown", function (e) {
+    if (e.target && e.target.tagName === "INPUT") return; // arrows move the slider there
+    if (e.key === "ArrowRight") setMode(Math.min(4, mode + 1));
+    else if (e.key === "ArrowLeft") setMode(Math.max(1, mode - 1));
+    else if (e.key >= "1" && e.key <= "4") setMode(Number(e.key));
+  });
+
+  var renderer;
+  try {
+    if (!window.THREE) throw new Error("three.js did not load");
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  } catch (err) {
+    document.getElementById("error").style.display = "flex";
+    hint.style.display = "none";
+    return;
+  }
+  renderer.setClearColor(0x05050a, 1);
+  var canvas = renderer.domElement;
+  canvas.setAttribute("aria-label", "Particle view. Drag to rotate, pinch or scroll to zoom, double tap to reset.");
+  stage.insertBefore(canvas, stage.firstChild);
+
+  var scene = new THREE.Scene();
+  var FOV = 50;
+  var camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 200);
+
+  // Soft round dot so each particle glows instead of showing as a square
+  var dot = document.createElement("canvas");
+  dot.width = dot.height = 64;
+  var g = dot.getContext("2d");
+  var grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, "rgba(255,255,255,1)");
+  grad.addColorStop(0.35, "rgba(255,255,255,0.75)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+
+  var positions = new Float32Array(COUNT * 3);
+  var colors = new Float32Array(COUNT * 3);
+  var geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  var material = new THREE.PointsMaterial({
+    size: 0.11, map: new THREE.CanvasTexture(dot), vertexColors: true, transparent: true,
+    opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  var points = new THREE.Points(geometry, material);
+  points.frustumCulled = false;
+  scene.add(points);
+
+  // ---- View: orbit by drag, zoom by pinch or wheel, reset by double tap ----
+  var HOME = { az: 0.35, pol: 1.28 };
+  var view = { az: HOME.az, pol: HOME.pol, zoom: 1, vAz: 0, vPol: 0, dist: 0 };
+  var pointers = new Map();
+  var pinchStart = 0, zoomStart = 1, lastTap = 0, moved = 0;
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function pinchDist() {
+    var p = Array.from(pointers.values());
+    return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+  }
+  function dismissHint() { hint.classList.add("gone"); }
+
+  canvas.addEventListener("pointerdown", function (e) {
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    moved = 0;
+    if (pointers.size === 2) { pinchStart = pinchDist(); zoomStart = view.zoom; }
+  });
+  canvas.addEventListener("pointermove", function (e) {
+    var p = pointers.get(e.pointerId);
+    if (!p) return;
+    var dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (pointers.size === 1) {
+      view.vAz = -dx * 0.008; view.vPol = -dy * 0.008;
+      view.az += view.vAz;
+      view.pol = clamp(view.pol + view.vPol, 0.08, PI - 0.08);
+    } else if (pointers.size === 2 && pinchStart > 0) {
+      view.zoom = clamp(zoomStart * pinchStart / pinchDist(), 0.45, 2.5);
+    }
+    if (moved > 6) dismissHint();
+  });
+  function release(e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    pinchStart = 0;
+    if (e.type === "pointerup" && moved < 8 && pointers.size === 0) {
+      var now = performance.now();
+      if (now - lastTap < 320) { view.az = HOME.az; view.pol = HOME.pol; view.zoom = 1; view.vAz = view.vPol = 0; }
+      lastTap = now;
+    }
+  }
+  canvas.addEventListener("pointerup", release);
+  canvas.addEventListener("pointercancel", release);
+  canvas.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    view.zoom = clamp(view.zoom * Math.exp(e.deltaY * 0.0012), 0.45, 2.5);
+    dismissHint();
+  }, { passive: false });
+
+  var size = { w: 0, h: 0 };
+  function resize() {
+    var w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h || (w === size.w && h === size.h)) return;
+    size.w = w; size.h = h;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
+  window.addEventListener("resize", resize);
+  resize();
+
+  // Distance at which a shape of this half-width and half-height just fits the stage
+  function fitDistance(half) {
+    var tv = Math.tan((FOV * PI) / 360);
+    var th = tv * camera.aspect;
+    // the last term keeps the near side in frame, since perspective enlarges whatever is closest
+    return 1.05 * Math.max(half[0] / th, half[1] / tv) + 0.4 * half[0];
+  }
+
+  var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var tempColor = new THREE.Color();
+  var rows = 50, cols = 40; // 50 * 40 = 2000
+  var t = 0, last = performance.now(), first = true;
+  var spin3 = 0, turnA = 0, turnB = 0; // angles build up frame by frame, so changing a speed never makes the shape jump
+  showControls();
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    resize();
+    var delta = Math.min((now - last) / 1000, 0.1);
+    last = now;
+    t += delta * (reduceMotion ? 0.25 : 1);
+    var lerp = first ? 1 : Math.min(delta * 4.5, 0.2);
+    var dt = delta * (reduceMotion ? 0.25 : 1);
+    var cut = vals[1][0], pulse = vals[1][1];
+    var arms = Math.round(vals[2][0]);
+    var growth = Math.abs(vals[2][1] - 0.306) < 0.0005 ? SPIRAL_GROWTH : vals[2][1];
+    var stepAngle = Math.abs(vals[3][0] - 137.5) < 0.05 ? GOLDEN_ANGLE : (vals[3][0] * PI) / 180;
+    spin3 += dt * vals[3][1];
+    turnA += dt * vals[4][0];
+    turnB += dt * vals[4][1];
+    var c1 = Math.cos(turnA), s1 = Math.sin(turnA);
+    var c2 = Math.cos(turnB), s2 = Math.sin(turnB);
+
+    for (var k = 0; k < COUNT; k++) {
+      var i3 = k * 3;
+      var u = k / (COUNT - 1);
+      var tx = 0, ty = 0, tz = 0, hue = 0.12, light = 0.6;
+
+      if (mode === 1) {
+        // 1D, golden ratio: a line with a gentle pulse and the golden cut lit
+        tx = (u - 0.5) * 7.5 + Math.sin(u * PI * PHI * 4 + t * 2) * pulse;
+        hue = 0.12;
+        light = Math.abs(u - cut) < 0.03 ? 0.95 : 0.45 + u * 0.25;
+      } else if (mode === 2) {
+        // 2D, Euler's number: five-arm logarithmic spiral on the XY plane
+        var arm = k % arms;
+        var theta = u * 3 * PI;
+        var r = 0.18 * Math.exp(growth * theta);
+        var angle = theta + arm * ((2 * PI) / arms) + t * 0.3;
+        tx = Math.cos(angle) * r;
+        ty = Math.sin(angle) * r;
+        hue = 0.44 + u * 0.12;
+        light = 0.45 + (1 - u) * 0.35;
+      } else if (mode === 3) {
+        // 3D, pi: Fibonacci sphere
+        var y = 1 - 2 * u;
+        var ry0 = Math.sqrt(Math.max(0, 1 - y * y));
+        var th3 = k * stepAngle + spin3;
+        tx = Math.cos(th3) * ry0 * 2.4;
+        ty = y * 2.4;
+        tz = Math.sin(th3) * ry0 * 2.4;
+        hue = 0.58 + u * 0.14;
+        light = 0.55;
+      } else {
+        // 4D, imaginary unit: Clifford torus in C^2 = R^4, z1 = e^(i alpha), z2 = e^(i beta)
+        var alpha = (Math.floor(k / cols) / rows) * 2 * PI;
+        var beta = ((k % cols) / cols) * 2 * PI;
+        var x4 = Math.cos(alpha) * Math.SQRT1_2;
+        var y4 = Math.sin(alpha) * Math.SQRT1_2;
+        var z4 = Math.cos(beta) * Math.SQRT1_2;
+        var w4 = Math.sin(beta) * Math.SQRT1_2;
+        // double rotation through the fourth axis
+        var rx = x4 * c1 - w4 * s1;
+        var rw = x4 * s1 + w4 * c1;
+        var ry = y4 * c2 - z4 * s2;
+        var rz = y4 * s2 + z4 * c2;
+        // stereographic projection from 4D down to 3D
+        var proj = 2.4 / (1.6 - rw);
+        tx = rx * proj; ty = ry * proj; tz = rz * proj;
+        hue = 0.78 + rw * 0.16;
+        light = 0.45 + (rw + 1) * 0.22;
+      }
+
+      positions[i3] += (tx - positions[i3]) * lerp;
+      positions[i3 + 1] += (ty - positions[i3 + 1]) * lerp;
+      positions[i3 + 2] += (tz - positions[i3 + 2]) * lerp;
+      tempColor.setHSL(((hue % 1) + 1) % 1, 0.9, Math.min(light, 0.95));
+      colors[i3] += (tempColor.r - colors[i3]) * lerp;
+      colors[i3 + 1] += (tempColor.g - colors[i3 + 1]) * lerp;
+      colors[i3 + 2] += (tempColor.b - colors[i3 + 2]) * lerp;
+    }
+    geometry.attributes.position.needsUpdate = true;
+    geometry.attributes.color.needsUpdate = true;
+
+    // glide after the finger lifts
+    if (pointers.size === 0) {
+      view.az += view.vAz;
+      view.pol = clamp(view.pol + view.vPol, 0.08, PI - 0.08);
+      view.vAz *= 0.92; view.vPol *= 0.92;
+    }
+    var half = MODES[mode].half;
+    if (mode === 2) { // the spiral's reach depends on its growth rate
+      var reach = Math.max(1.2, 0.18 * Math.exp(growth * 3 * PI)) * 1.06;
+      half = [reach, reach];
+    }
+    var want = fitDistance(half) * view.zoom;
+    view.dist = first ? want : view.dist + (want - view.dist) * Math.min(delta * 5, 0.25);
+    camera.position.set(
+      view.dist * Math.sin(view.pol) * Math.sin(view.az),
+      view.dist * Math.cos(view.pol),
+      view.dist * Math.sin(view.pol) * Math.cos(view.az)
+    );
+    camera.lookAt(0, 0, 0);
+    material.size = 0.11 * clamp(view.dist / 8, 0.8, 2.2); // keep dots visible when the camera backs off on narrow screens
+
+    renderer.render(scene, camera);
+    first = false;
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

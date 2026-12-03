@@ -197,9 +197,9 @@
       <label for="ctl-a" id="lab-a">Cut</label>
       <input type="range" id="ctl-a" min="0" max="1" step="0.001" value="0.618">
       <output id="out-a" for="ctl-a">0.618</output>
-      <label for="ctl-b" id="lab-b">Pulse</label>
-      <input type="range" id="ctl-b" min="0" max="0.6" step="0.01" value="0.06">
-      <output id="out-b" for="ctl-b">0.06</output>
+      <label for="ctl-b" id="lab-b">Sweep</label>
+      <input type="range" id="ctl-b" min="0" max="2" step="0.05" value="0.5">
+      <output id="out-b" for="ctl-b">0.50</output>
     </div>
     <div id="modes" role="group" aria-label="Dimension">
       <button type="button" id="mode-1" data-mode="1" aria-pressed="true" aria-label="1D, golden ratio"><span class="sym">φ</span><span class="dim">1D</span></button>
@@ -237,7 +237,7 @@
   var MODES = {
     1: { title: "Golden ratio · 1.618", desc: "A line, cut at 1/φ ≈ 0.618", half: [4.0, 0.9], ctl: [
       { label: "Cut", min: 0, max: 1, step: 0.001, def: 0.618, fmt: fixed(3) },
-      { label: "Pulse", min: 0, max: 0.6, step: 0.01, def: 0.06, fmt: fixed(2) } ] },
+      { label: "Sweep", min: 0, max: 2, step: 0.05, def: 0.5, fmt: fixed(2) } ] },
     2: { title: "Euler's number · 2.718", desc: "A spiral growing as r = a·e<sup>bθ</sup>", half: [3.4, 3.4], ctl: [
       { label: "Arms", min: 1, max: 8, step: 1, def: 5, fmt: fixed(0) },
       { label: "Growth", min: 0.1, max: 0.45, step: 0.001, def: 0.306, fmt: fixed(3) } ] },
@@ -380,9 +380,9 @@
   }
   function playStep(step, t) {
     var bar = Math.floor(step / 8), s = step % 8, c = CHORDS[bar];
-    // 1D arpeggio. Cut picks which note of the bar is accented; Pulse sets how long each note rings.
+    // 1D arpeggio. Cut picks which note of the bar is accented; Sweep sets how long each note rings (a faster sweep is more clipped).
     var accent = Math.round(vals[1][0] * 7);
-    note(audio.layers[0], "triangle", hz(c.tones[ARP[s]]), t, s === accent ? 0.24 : 0.12, 0.006, 0.22 + vals[1][1] * 1.6);
+    note(audio.layers[0], "triangle", hz(c.tones[ARP[s]]), t, s === accent ? 0.24 : 0.12, 0.006, 0.9 - vals[1][1] * 0.35);
     // 2D string pad, one swell per bar. Arms sets how many voices are stacked.
     if (s === 0) {
       var voices = Math.round(vals[2][0]);
@@ -619,7 +619,7 @@
   var tempColor = new THREE.Color();
   var rows = 50, cols = 40; // 50 * 40 = 2000
   var t = 0, last = performance.now(), first = true;
-  var spin3 = 0, turnA = 0, turnB = 0; // angles build up frame by frame, so changing a speed never makes the shape jump
+  var spin3 = 0, turnA = 0, turnB = 0, sweepPhase = 0; // angles build up frame by frame, so changing a speed never makes the shape jump
   showControls();
 
   function frame(now) {
@@ -630,7 +630,10 @@
     t += delta * (reduceMotion ? 0.25 : 1);
     var lerp = first ? 1 : Math.min(delta * 4.5, 0.2);
     var dt = delta * (reduceMotion ? 0.25 : 1);
-    var cut = vals[1][0], pulse = vals[1][1];
+    var cut = vals[1][0];
+    // 1D scanner: a light that runs back and forth along the line, easing at each end, with a fading trail behind it
+    sweepPhase += dt * vals[1][1] * 2 * PI;
+    var scanAt = 0.5 + 0.48 * Math.sin(sweepPhase), scanDir = Math.cos(sweepPhase) >= 0 ? 1 : -1, scanOn = vals[1][1] > 0;
     var arms = Math.round(vals[2][0]);
     var growth = Math.abs(vals[2][1] - 0.306) < 0.0005 ? SPIRAL_GROWTH : vals[2][1];
     var stepAngle = Math.abs(vals[3][0] - 137.5) < 0.05 ? GOLDEN_ANGLE : (vals[3][0] * PI) / 180;
@@ -645,13 +648,24 @@
     for (var k = 0; k < COUNT; k++) {
       var i3 = k * 3;
       var u = k / (COUNT - 1);
-      var tx = 0, ty = 0, tz = 0, hue = 0.12, light = 0.6;
+      var tx = 0, ty = 0, tz = 0, hue = 0.12, light = 0.6, gain = 1;
 
       if (mode === 1) {
-        // 1D, golden ratio: a line with a gentle pulse and the golden cut lit
-        tx = (u - 0.5) * 7.5 + Math.sin(u * PI * PHI * 4 + t * 2) * pulse;
-        hue = 0.12;
-        light = Math.abs(u - cut) < 0.03 ? 0.95 : 0.45 + u * 0.25;
+        // 1D, golden ratio: a line with the golden cut lit and a scanner light sweeping along it
+        tx = (u - 0.5) * 7.5;
+        var glow = 0;
+        if (scanOn) {
+          var behind = (scanAt - u) * scanDir;                 // how far this point trails the light
+          glow = Math.exp(-Math.pow((u - scanAt) / 0.035, 2)); // the bright head
+          if (behind > 0 && behind < 0.2) glow = Math.max(glow, 0.75 * Math.pow(1 - behind / 0.2, 2)); // the trail
+        }
+        ty = glow * 0.16;                                      // the line lifts slightly where the light is
+        hue = 0.12 * (1 - glow);                               // gold, turning red under the light
+        var atCut = Math.abs(u - cut) < 0.03;
+        light = atCut ? 0.95 : 0.5 + (lightTheme ? 0.45 : 0.06) * glow; // red core on dark, deep red ink on light
+        // 2000 glowing dots stacked on one line add up to solid white, so the resting line is dimmed right down;
+        // that leaves headroom for the scanner and the golden cut to blaze
+        gain = atCut ? 0.45 : 0.06 + 0.6 * glow;
       } else if (mode === 2) {
         // 2D, Euler's number: five-arm logarithmic spiral on the XY plane
         var arm = k % arms;
@@ -700,9 +714,12 @@
       positions[i3 + 2] += (tz - positions[i3 + 2]) * lerp;
       // on a light background the scale flips: brighter points become darker ink
       tempColor.setHSL(((hue % 1) + 1) % 1, 0.9, lightTheme ? Math.max(0.2, Math.min(0.62, 0.95 - light * 0.75)) : Math.min(light, 0.97));
-      colors[i3] += (tempColor.r - colors[i3]) * lerp;
-      colors[i3 + 1] += (tempColor.g - colors[i3 + 1]) * lerp;
-      colors[i3 + 2] += (tempColor.b - colors[i3 + 2]) * lerp;
+      if (lightTheme) gain = 1; // solid ink on a light background does not stack up
+      // colours normally ease in; the 1D scanner moves too fast for that, so there they follow almost at once
+      var ease = mode === 1 && !first ? Math.max(lerp, 0.55) : lerp;
+      colors[i3] += (tempColor.r * gain - colors[i3]) * ease;
+      colors[i3 + 1] += (tempColor.g * gain - colors[i3 + 1]) * ease;
+      colors[i3 + 2] += (tempColor.b * gain - colors[i3 + 2]) * ease;
     }
     geometry.attributes.position.needsUpdate = true;
     geometry.attributes.color.needsUpdate = true;

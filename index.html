@@ -140,7 +140,8 @@
   }
   #sound { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: 8px; }
   #theme {
-    position: fixed; top: 6px; right: 16px; z-index: 2;
+    /* right edge matches the controls column (420px wide, centred), so it sits above the sound icon */
+    position: fixed; top: 6px; right: max(16px, calc(50% - 210px)); z-index: 2;
     display: inline-flex; align-items: center; justify-content: flex-end;
     min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none;
     color: var(--muted); cursor: pointer; border-radius: 8px;
@@ -251,12 +252,12 @@
   var PHI_PI = Math.pow(PHI, PI); // 4.5347...
   function atPhiPi(v) { return Math.abs(v - 4.535) < 0.0025; }
   function winding() { return atPhiPi(vals[4][0]) ? PHI_PI : vals[4][0]; }
-  // caption for 4D: a whole-number winding closes into a loop, anything else never does
+  // caption for 4D: how many times the lit line winds; a whole number closes it into a loop
   function windText() {
     var w = winding();
-    if (w === PHI_PI) return "A torus, wound φ<sup>π</sup> times, never closing";
+    if (w === PHI_PI) return "A torus, wound φ<sup>π</sup> times";
     if (Math.abs(w - Math.round(w)) < 0.003) return "A torus, wound " + Math.round(w) + " times, a closed loop";
-    return "A torus, wound " + w.toFixed(2) + " times, never closing";
+    return "A torus, wound " + w.toFixed(2) + " times";
   }
   function descOf(m) { var d = MODES[m].desc; return typeof d === "function" ? d() : d; }
   var vals = {};
@@ -589,6 +590,8 @@
   }, { passive: false });
 
   var size = { w: 0, h: 0 };
+  // same condition as the CSS that moves the controls to a side panel on landscape phones
+  var sidePanel = window.matchMedia ? window.matchMedia("(max-height: 520px) and (orientation: landscape)") : { matches: false };
   function resize() {
     var w = stage.clientWidth, h = stage.clientHeight;
     if (!w || !h || (w === size.w && h === size.h)) return;
@@ -607,6 +610,8 @@
     var tv = Math.tan((FOV * PI) / 360);
     var th = tv * camera.aspect;
     // the last term keeps the near side in frame, since perspective enlarges whatever is closest
+    // the 1D line is kept inside the 420px controls column, so on a wide screen it does not run past the buttons
+    if (mode === 1 && size.w > 420 && !sidePanel.matches) th *= 420 / size.w;
     return 1.05 * Math.max(half[0] / th, half[1] / tv) + 0.4 * half[0];
   }
 

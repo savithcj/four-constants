@@ -191,12 +191,12 @@
   <footer>
     <div id="caption" aria-live="polite">
       <h1 id="cap-title">Golden ratio · 1.618</h1>
-      <p id="cap-desc">A line, cut at 1/φ ≈ 0.618</p>
+      <p id="cap-desc">A line with slope φ ≈ 1.618</p>
     </div>
     <div id="controls">
-      <label for="ctl-a" id="lab-a">Cut</label>
-      <input type="range" id="ctl-a" min="0" max="1" step="0.001" value="0.618">
-      <output id="out-a" for="ctl-a">0.618</output>
+      <label for="ctl-a" id="lab-a">Slope</label>
+      <input type="range" id="ctl-a" min="0" max="3" step="0.001" value="1.618">
+      <output id="out-a" for="ctl-a">1.618</output>
       <label for="ctl-b" id="lab-b">Sweep</label>
       <input type="range" id="ctl-b" min="0" max="2" step="0.05" value="0.5">
       <output id="out-b" for="ctl-b">0.50</output>
@@ -235,8 +235,8 @@
   // half: half-width and half-height of each shape, used to fit it to any screen
   // ctl: the two sliders shown for each dimension
   var MODES = {
-    1: { title: "Golden ratio · 1.618", desc: "A line, cut at 1/φ ≈ 0.618", half: [4.0, 0.9], ctl: [
-      { label: "Cut", min: 0, max: 1, step: 0.001, def: 0.618, fmt: fixed(3) },
+    1: { title: "Golden ratio · 1.618", desc: slopeText, half: [4.0, 0.9], ctl: [
+      { label: "Slope", min: 0, max: 3, step: 0.001, def: 1.618, fmt: fixed(3) },
       { label: "Sweep", min: 0, max: 2, step: 0.05, def: 0.5, fmt: fixed(2) } ] },
     2: { title: "Euler's number · 2.718", desc: "A spiral growing as r = a·e<sup>bθ</sup>", half: [3.4, 3.4], ctl: [
       { label: "Arms", min: 1, max: 8, step: 1, def: 5, fmt: fixed(0) },
@@ -250,6 +250,9 @@
       { label: "Speed", min: 0, max: 0.5, step: 0.01, def: 0.15, fmt: fixed(2) } ] }
   };
   var PHI_PI = Math.pow(PHI, PI); // 4.5347...
+  // 1D: the line rises `slope` for every 1 across; at the default that is exactly phi
+  function slope() { return Math.abs(vals[1][0] - 1.618) < 0.0005 ? PHI : vals[1][0]; }
+  function slopeText() { var m = slope(); return m === PHI ? "A line with slope φ ≈ 1.618" : "A line with slope " + m.toFixed(3); }
   function atPhiPi(v) { return Math.abs(v - 4.535) < 0.0025; }
   function winding() { return atPhiPi(vals[4][0]) ? PHI_PI : vals[4][0]; }
   // caption for 4D: how many times the lit line winds; a whole number closes it into a loop
@@ -280,7 +283,7 @@
       if (vals[mode][n] !== c.def) changed = true;
     });
     resetBtn.hidden = !changed;
-    if (mode === 4) capDesc.innerHTML = descOf(4);
+    if (mode === 1 || mode === 4) capDesc.innerHTML = descOf(mode);
     applySound();
   }
   function showControls() {
@@ -380,8 +383,8 @@
   }
   function playStep(step, t) {
     var bar = Math.floor(step / 8), s = step % 8, c = CHORDS[bar];
-    // 1D arpeggio. Cut picks which note of the bar is accented; Sweep sets how long each note rings (a faster sweep is more clipped).
-    var accent = Math.round(vals[1][0] * 7);
+    // 1D arpeggio. Slope picks which note of the bar is accented; Sweep sets how long each note rings (a faster sweep is more clipped).
+    var accent = Math.round((vals[1][0] / 3) * 7);
     note(audio.layers[0], "triangle", hz(c.tones[ARP[s]]), t, s === accent ? 0.24 : 0.12, 0.006, 0.9 - vals[1][1] * 0.35);
     // 2D string pad, one swell per bar. Arms sets how many voices are stacked.
     if (s === 0) {
@@ -612,7 +615,7 @@
     // the last term keeps the near side in frame, since perspective enlarges whatever is closest
     // the 1D line is kept inside the 420px controls column, so on a wide screen it does not run past the buttons
     if (mode === 1 && size.w > 420 && !sidePanel.matches) th *= 420 / size.w;
-    return 1.05 * Math.max(half[0] / th, half[1] / tv) + 0.4 * half[0];
+    return 1.05 * Math.max(half[0] / th, half[1] / tv) + 0.4 * Math.max(half[0], half[1]);
   }
 
   var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -630,7 +633,7 @@
     t += delta * (reduceMotion ? 0.25 : 1);
     var lerp = first ? 1 : Math.min(delta * 4.5, 0.2);
     var dt = delta * (reduceMotion ? 0.25 : 1);
-    var cut = vals[1][0];
+    var lineAngle = Math.atan(slope()), lineCos = Math.cos(lineAngle), lineSin = Math.sin(lineAngle);
     // 1D scanner: a light that runs back and forth along the line, easing at each end, with a fading trail behind it
     sweepPhase += dt * vals[1][1] * 2 * PI;
     var scanAt = 0.5 + 0.48 * Math.sin(sweepPhase), scanDir = Math.cos(sweepPhase) >= 0 ? 1 : -1, scanOn = vals[1][1] > 0;
@@ -651,21 +654,22 @@
       var tx = 0, ty = 0, tz = 0, hue = 0.12, light = 0.6, gain = 1;
 
       if (mode === 1) {
-        // 1D, golden ratio: a line with the golden cut lit and a scanner light sweeping along it
-        tx = (u - 0.5) * 7.5;
+        // 1D, golden ratio: a straight line at the chosen slope, with a scanner light sweeping along it.
+        // The light only changes colour along the line; no point ever leaves it.
+        var along = (u - 0.5) * 7.5;
+        tx = along * lineCos;
+        ty = along * lineSin;
         var glow = 0;
         if (scanOn) {
           var behind = (scanAt - u) * scanDir;                 // how far this point trails the light
           glow = Math.exp(-Math.pow((u - scanAt) / 0.035, 2)); // the bright head
           if (behind > 0 && behind < 0.2) glow = Math.max(glow, 0.75 * Math.pow(1 - behind / 0.2, 2)); // the trail
         }
-        ty = glow * 0.16;                                      // the line lifts slightly where the light is
         hue = 0.12 * (1 - glow);                               // gold, turning red under the light
-        var atCut = Math.abs(u - cut) < 0.03;
-        light = atCut ? 0.95 : 0.5 + (lightTheme ? 0.45 : 0.06) * glow; // red core on dark, deep red ink on light
+        light = 0.5 + (lightTheme ? 0.45 : 0.06) * glow;       // red core on dark, deep red ink on light
         // 2000 glowing dots stacked on one line add up to solid white, so the resting line is dimmed right down;
-        // that leaves headroom for the scanner and the golden cut to blaze
-        gain = atCut ? 0.45 : 0.06 + 0.6 * glow;
+        // that leaves headroom for the scanner to blaze
+        gain = 0.06 + 0.6 * glow;
       } else if (mode === 2) {
         // 2D, Euler's number: five-arm logarithmic spiral on the XY plane
         var arm = k % arms;
@@ -731,6 +735,8 @@
       view.vAz *= 0.92; view.vPol *= 0.92;
     }
     var half = MODES[mode].half;
+    // the tilted line's width and height, with extra headroom so its top end stays clear of the corner toggle
+    if (mode === 1) half = [3.75 * lineCos + 0.25, Math.max(0.9, 3.75 * lineSin * 1.15 + 0.3)];
     if (mode === 2) { // the spiral's reach depends on its growth rate
       var reach = Math.max(1.2, 0.18 * Math.exp(growth * 3 * PI)) * 1.06;
       half = [reach, reach];

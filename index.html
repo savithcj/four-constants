@@ -4,21 +4,45 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Four Constants, Four Dimensions</title>
+<script>
+  // apply a remembered theme choice before first paint; with none saved, the device setting decides
+  try { var t = localStorage.getItem("four-constants-theme"); if ((t === "light" || t === "dark") && !document.documentElement.hasAttribute("data-theme")) document.documentElement.setAttribute("data-theme", t); } catch (e) {}
+</script>
 <style>
   /* Layout: one full-height stage for the particles, one thumb-reach bar of four buttons below it. */
   :root {
-    color-scheme: dark;
-    --bg: #05050a;
-    --ink: #f3f1ea;
-    --muted: #9a98a6;
-    --line: rgba(255, 255, 255, 0.14);
-    --c1: #f2b93b; /* phi: gold */
-    --c2: #2fd6a3; /* e: emerald */
-    --c3: #5b8cff; /* pi: blue */
-    --c4: #e45bd0; /* i: magenta */
+    /* light theme (default); the dark palette below replaces these tokens */
+    color-scheme: light;
+    --bg: #f6f5f1;
+    --ink: #17181c;
+    --muted: #5d5f69;
+    --line: rgba(20, 22, 30, 0.16);
+    --line-strong: rgba(20, 22, 30, 0.4);
+    --chip: rgba(20, 22, 30, 0.035);
+    --track: rgba(20, 22, 30, 0.2);
+    --c1: #a56a00; /* phi: gold */
+    --c2: #0a8763; /* e: emerald */
+    --c3: #2d5bd1; /* pi: blue */
+    --c4: #ad2a9c; /* phi^pi: magenta */
     --accent: var(--c1);
     --ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --math: Georgia, "Times New Roman", Times, serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #05050a; --ink: #f3f1ea; --muted: #9a98a6;
+      --line: rgba(255, 255, 255, 0.14); --line-strong: rgba(255, 255, 255, 0.35);
+      --chip: rgba(255, 255, 255, 0.04); --track: rgba(255, 255, 255, 0.22);
+      --c1: #f2b93b; --c2: #2fd6a3; --c3: #5b8cff; --c4: #e45bd0;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #05050a; --ink: #f3f1ea; --muted: #9a98a6;
+    --line: rgba(255, 255, 255, 0.14); --line-strong: rgba(255, 255, 255, 0.35);
+    --chip: rgba(255, 255, 255, 0.04); --track: rgba(255, 255, 255, 0.22);
+    --c1: #f2b93b; --c2: #2fd6a3; --c3: #5b8cff; --c4: #e45bd0;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -72,10 +96,11 @@
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
     min-height: 60px; padding: 6px 0;
     border: 1px solid var(--line); border-radius: 14px;
-    background: rgba(255, 255, 255, 0.04);
+    background: var(--chip);
     color: var(--muted); font: inherit; cursor: pointer;
     transition: background 0.25s, border-color 0.25s, color 0.25s;
   }
+  #modes button .sym sup { font-size: 0.6em; line-height: 0; }
   #modes button .sym { font-family: var(--math); font-style: italic; font-size: 26px; line-height: 1; color: var(--ink); }
   #modes button .dim { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; }
   #modes button[aria-pressed="true"] {
@@ -85,17 +110,17 @@
   }
   #modes button[aria-pressed="true"] .sym { color: var(--accent); }
   #modes button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-  @media (hover: hover) { #modes button:hover { border-color: rgba(255, 255, 255, 0.35); } }
+  @media (hover: hover) { #modes button:hover { border-color: var(--line-strong); } }
 
-  #controls { display: grid; grid-template-columns: auto 1fr 46px; align-items: center; column-gap: 10px; width: 100%; max-width: 420px; }
+  #controls { display: grid; grid-template-columns: auto 1fr 50px; align-items: center; column-gap: 10px; width: 100%; max-width: 420px; }
   #controls label { font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; }
   #controls output { font-size: 13px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
   #controls input[type="range"] {
     -webkit-appearance: none; appearance: none;
     width: 100%; min-width: 0; height: 40px; margin: 0; background: transparent; cursor: pointer; touch-action: none;
   }
-  #controls input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.22); }
-  #controls input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.22); }
+  #controls input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--track); }
+  #controls input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--track); }
   #controls input[type="range"]::-webkit-slider-thumb {
     -webkit-appearance: none; appearance: none;
     width: 26px; height: 26px; margin-top: -11px; border-radius: 50%;
@@ -114,6 +139,17 @@
     text-decoration: none; cursor: pointer; border-radius: 8px;
   }
   #sound { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: 8px; }
+  #theme {
+    position: fixed; top: 6px; right: 16px; z-index: 2;
+    display: inline-flex; align-items: center; justify-content: flex-end;
+    min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none;
+    color: var(--muted); cursor: pointer; border-radius: 8px;
+  }
+  #theme .sun { display: none; }
+  #theme[data-now="dark"] .sun { display: inline; }
+  #theme[data-now="dark"] .moon { display: none; }
+  #theme:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  @media (hover: hover) { #theme:hover, #sound:hover { color: var(--ink); } }
   #sound .on { display: none; }
   #sound[aria-pressed="true"] { color: var(--accent); }
   #sound[aria-pressed="true"] .on { display: inline; }
@@ -130,6 +166,7 @@
     body { flex-direction: row; }
     footer { width: 50%; min-width: 280px; max-width: 340px; justify-content: center; gap: 4px; padding: 6px 12px; }
     #controls { column-gap: 8px; }
+    #theme { top: 2px; right: 12px; }
     #caption { min-height: 46px; }
     #caption h1 { font-size: 16px; }
     #caption p { font-size: 13px; margin-top: 2px; }
@@ -141,12 +178,18 @@
 </style>
 </head>
 <body data-mode="1">
+  <button type="button" id="theme" aria-label="Switch theme">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"></path>
+      <g class="sun"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"></path></g>
+    </svg>
+  </button>
   <main id="stage">
     <div id="error">This device could not start 3D graphics. Try another browser, or turn on hardware acceleration.</div>
   </main>
   <footer>
     <div id="caption" aria-live="polite">
-      <h1 id="cap-title">Golden ratio</h1>
+      <h1 id="cap-title">Golden ratio · 1.618</h1>
       <p id="cap-desc">A line, cut at 1/φ ≈ 0.618</p>
     </div>
     <div id="controls">
@@ -161,7 +204,7 @@
       <button type="button" id="mode-1" data-mode="1" aria-pressed="true" aria-label="1D, golden ratio"><span class="sym">φ</span><span class="dim">1D</span></button>
       <button type="button" id="mode-2" data-mode="2" aria-pressed="false" aria-label="2D, Euler's number"><span class="sym">e</span><span class="dim">2D</span></button>
       <button type="button" id="mode-3" data-mode="3" aria-pressed="false" aria-label="3D, pi"><span class="sym">π</span><span class="dim">3D</span></button>
-      <button type="button" id="mode-4" data-mode="4" aria-pressed="false" aria-label="4D, imaginary unit"><span class="sym">i</span><span class="dim">4D</span></button>
+      <button type="button" id="mode-4" data-mode="4" aria-pressed="false" aria-label="4D, phi to the power pi"><span class="sym">φ<sup>π</sup></span><span class="dim">4D</span></button>
     </div>
     <div id="util">
       <a id="paper" href="defining-intelligence.pdf" target="_blank" rel="noopener" aria-label="Defining Intelligence, the whitepaper, PDF">Whitepaper <span>PDF</span></a>
@@ -191,19 +234,31 @@
   // half: half-width and half-height of each shape, used to fit it to any screen
   // ctl: the two sliders shown for each dimension
   var MODES = {
-    1: { title: "Golden ratio", desc: "A line, cut at 1/φ ≈ 0.618", half: [4.0, 0.9], ctl: [
+    1: { title: "Golden ratio · 1.618", desc: "A line, cut at 1/φ ≈ 0.618", half: [4.0, 0.9], ctl: [
       { label: "Cut", min: 0, max: 1, step: 0.001, def: 0.618, fmt: fixed(3) },
       { label: "Pulse", min: 0, max: 0.6, step: 0.01, def: 0.06, fmt: fixed(2) } ] },
-    2: { title: "Euler's number", desc: "A spiral growing as r = a·e<sup>bθ</sup>", half: [3.4, 3.4], ctl: [
+    2: { title: "Euler's number · 2.718", desc: "A spiral growing as r = a·e<sup>bθ</sup>", half: [3.4, 3.4], ctl: [
       { label: "Arms", min: 1, max: 8, step: 1, def: 5, fmt: fixed(0) },
       { label: "Growth", min: 0.1, max: 0.45, step: 0.001, def: 0.306, fmt: fixed(3) } ] },
-    3: { title: "Pi", desc: "A sphere, spaced by the golden angle", half: [2.6, 2.6], ctl: [
+    3: { title: "Pi · 3.141", desc: "A sphere, spaced by the golden angle", half: [2.6, 2.6], ctl: [
       { label: "Angle", min: 90, max: 180, step: 0.1, def: 137.5, fmt: function (v) { return v.toFixed(1) + "°"; } },
       { label: "Spin", min: 0, max: 2, step: 0.05, def: 0.25, fmt: fixed(2) } ] },
-    4: { title: "Imaginary unit", desc: "A 4D torus turned by e<sup>it</sup>", half: [2.15, 2.15], ctl: [
-      { label: "α speed", min: 0, max: 1.5, step: 0.05, def: 0.55, fmt: fixed(2) },
-      { label: "β speed", min: 0, max: 1.5, step: 0.05, def: 0.35, fmt: fixed(2) } ] }
+    // 4D: the Clifford torus, with a lit line that winds phi^pi times around one way per turn the other way.
+    4: { title: "φ to the π · 4.535", desc: windText, half: [2.15, 2.15], ctl: [
+      { label: "Winding", min: 1, max: 8, step: 0.005, def: 4.535, fmt: function (v) { return atPhiPi(v) ? "φ<sup>π</sup>" : v.toFixed(2); } },
+      { label: "Speed", min: 0, max: 0.5, step: 0.01, def: 0.15, fmt: fixed(2) } ] }
   };
+  var PHI_PI = Math.pow(PHI, PI); // 4.5347...
+  function atPhiPi(v) { return Math.abs(v - 4.535) < 0.0025; }
+  function winding() { return atPhiPi(vals[4][0]) ? PHI_PI : vals[4][0]; }
+  // caption for 4D: a whole-number winding closes into a loop, anything else never does
+  function windText() {
+    var w = winding();
+    if (w === PHI_PI) return "A torus, wound φ<sup>π</sup> times, never closing";
+    if (Math.abs(w - Math.round(w)) < 0.003) return "A torus, wound " + Math.round(w) + " times, a closed loop";
+    return "A torus, wound " + w.toFixed(2) + " times, never closing";
+  }
+  function descOf(m) { var d = MODES[m].desc; return typeof d === "function" ? d() : d; }
   var vals = {};
   [1, 2, 3, 4].forEach(function (m) { vals[m] = MODES[m].ctl.map(function (c) { return c.def; }); });
 
@@ -220,10 +275,11 @@
   function showValues() {
     var changed = false;
     MODES[mode].ctl.forEach(function (c, n) {
-      outs[n].textContent = c.fmt(vals[mode][n]);
+      outs[n].innerHTML = c.fmt(vals[mode][n]); // fmt returns fixed strings and numbers only
       if (vals[mode][n] !== c.def) changed = true;
     });
     resetBtn.hidden = !changed;
+    if (mode === 4) capDesc.innerHTML = descOf(4);
     applySound();
   }
   function showControls() {
@@ -246,7 +302,7 @@
     mode = m;
     document.body.setAttribute("data-mode", String(m));
     capTitle.textContent = MODES[m].title;
-    capDesc.innerHTML = MODES[m].desc; // fixed strings from MODES above
+    capDesc.innerHTML = descOf(m); // built only from the fixed strings and numbers above
     buttons.forEach(function (b) {
       b.setAttribute("aria-pressed", b.getAttribute("data-mode") === String(m) ? "true" : "false");
     });
@@ -307,8 +363,8 @@
     // 3D Spin: speed of the bass wobble
     audio.lfo.frequency.setTargetAtTime(Math.max(0.05, vals[3][1] * 4), now, 0.1);
     audio.lfoDepth.gain.setTargetAtTime(vals[3][1] > 0 ? 260 : 0, now, 0.1);
-    // 4D beta speed: how long the bell's echo keeps repeating
-    audio.echoBack.gain.setTargetAtTime(0.1 + (vals[4][1] / 1.5) * 0.65, now, 0.1);
+    // 4D Speed: how long the bell's echo keeps repeating
+    audio.echoBack.gain.setTargetAtTime(0.1 + (vals[4][1] / 0.5) * 0.65, now, 0.1);
   }
   // spreads n hits as evenly as possible over the 8 steps of a bar
   function hit(s, n) { return n > 0 && Math.floor((s * n) / 8) !== Math.floor(((s - 1) * n) / 8); }
@@ -339,8 +395,8 @@
     // 3D bass. Angle sets how many notes it plays per bar, from 1 to 5.
     var bassHits = 1 + Math.round(((vals[3][0] - 90) / 90) * 4);
     if (hit(s, bassHits)) note(audio.bass, "triangle", hz(c.bass), t, s === 0 ? 0.3 : 0.2, 0.01, s === 0 ? 1.1 : 0.5);
-    // 4D bell with echo. Alpha speed sets how many bells ring per bar, from 0 to 6.
-    var bellHits = Math.round((vals[4][0] / 1.5) * 6);
+    // 4D bell with echo. Winding sets how many bells ring per bar, from 1 to 6.
+    var bellHits = Math.round((vals[4][0] / 8) * 6);
     if (hit((s + 6) % 8, bellHits)) {
       var m = c.tones[(bar + s) % 4] + 12;
       note(audio.bell, "sine", hz(m), t, 0.07, 0.004, 1.6);
@@ -414,6 +470,27 @@
     if (audio && soundOn) runSound(!document.hidden);
   });
 
+  // ---- Theme: follows the device setting until the toggle is used, then remembers the choice ----
+  var rootEl = document.documentElement, themeBtn = document.getElementById("theme");
+  var darkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  var lightTheme = false, paintScene = function () {};
+  function readTheme() {
+    var set = rootEl.getAttribute("data-theme");
+    lightTheme = set ? set === "light" : !(darkQuery && darkQuery.matches);
+    themeBtn.setAttribute("data-now", lightTheme ? "light" : "dark");
+    themeBtn.setAttribute("aria-label", lightTheme ? "Switch to dark theme" : "Switch to light theme");
+    paintScene();
+  }
+  themeBtn.addEventListener("click", function () {
+    var next = lightTheme ? "dark" : "light";
+    rootEl.setAttribute("data-theme", next);
+    try { localStorage.setItem("four-constants-theme", next); } catch (err) {}
+    readTheme();
+  });
+  if (darkQuery) { if (darkQuery.addEventListener) darkQuery.addEventListener("change", readTheme); else if (darkQuery.addListener) darkQuery.addListener(readTheme); }
+  if (window.MutationObserver) new MutationObserver(readTheme).observe(rootEl, { attributes: true, attributeFilter: ["data-theme"] });
+  readTheme();
+
   var renderer;
   try {
     if (!window.THREE) throw new Error("three.js did not load");
@@ -422,7 +499,6 @@
     document.getElementById("error").style.display = "flex";
     return;
   }
-  renderer.setClearColor(0x05050a, 1);
   var canvas = renderer.domElement;
   canvas.setAttribute("aria-label", "Particle view. Drag to rotate, pinch or scroll to zoom, double tap to reset.");
   stage.insertBefore(canvas, stage.firstChild);
@@ -451,6 +527,14 @@
     size: 0.11, map: new THREE.CanvasTexture(dot), vertexColors: true, transparent: true,
     opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false
   });
+  // glowing dots add up on a dark background; on a light one they are drawn as solid ink
+  paintScene = function () {
+    renderer.setClearColor(lightTheme ? 0xf6f5f1 : 0x05050a, 1);
+    material.blending = lightTheme ? THREE.NormalBlending : THREE.AdditiveBlending;
+    material.opacity = lightTheme ? 1 : 0.95;
+    material.needsUpdate = true;
+  };
+  paintScene();
   var points = new THREE.Points(geometry, material);
   points.frustumCulled = false;
   scene.add(points);
@@ -546,7 +630,9 @@
     var growth = Math.abs(vals[2][1] - 0.306) < 0.0005 ? SPIRAL_GROWTH : vals[2][1];
     var stepAngle = Math.abs(vals[3][0] - 137.5) < 0.05 ? GOLDEN_ANGLE : (vals[3][0] * PI) / 180;
     spin3 += dt * vals[3][1];
-    turnA += dt * vals[4][0];
+    // the two rotations run in the same ratio as the winding: phi^pi turns of one for each turn of the other
+    var wind = winding();
+    turnA += dt * vals[4][1] * wind;
     turnB += dt * vals[4][1];
     var c1 = Math.cos(turnA), s1 = Math.sin(turnA);
     var c2 = Math.cos(turnB), s2 = Math.sin(turnB);
@@ -582,7 +668,7 @@
         hue = 0.58 + u * 0.14;
         light = 0.55;
       } else {
-        // 4D, imaginary unit: Clifford torus in C^2 = R^4, z1 = e^(i alpha), z2 = e^(i beta)
+        // 4D: Clifford torus in C^2 = R^4, z1 = e^(i alpha), z2 = e^(i beta)
         var alpha = (Math.floor(k / cols) / rows) * 2 * PI;
         var beta = ((k % cols) / cols) * 2 * PI;
         var x4 = Math.cos(alpha) * Math.SQRT1_2;
@@ -597,14 +683,18 @@
         // stereographic projection from 4D down to 3D
         var proj = 2.4 / (1.6 - rw);
         tx = rx * proj; ty = ry * proj; tz = rz * proj;
+        // light the line alpha = wind * beta: it wraps `wind` times around one circle per turn of the other
+        var off = alpha - wind * beta;
+        off -= 2 * PI * Math.round(off / (2 * PI));
         hue = 0.78 + rw * 0.16;
-        light = 0.45 + (rw + 1) * 0.22;
+        light = Math.abs(off) < 0.1 ? 0.97 : 0.4 + (rw + 1) * 0.2;
       }
 
       positions[i3] += (tx - positions[i3]) * lerp;
       positions[i3 + 1] += (ty - positions[i3 + 1]) * lerp;
       positions[i3 + 2] += (tz - positions[i3 + 2]) * lerp;
-      tempColor.setHSL(((hue % 1) + 1) % 1, 0.9, Math.min(light, 0.95));
+      // on a light background the scale flips: brighter points become darker ink
+      tempColor.setHSL(((hue % 1) + 1) % 1, 0.9, lightTheme ? Math.max(0.2, Math.min(0.62, 0.95 - light * 0.75)) : Math.min(light, 0.97));
       colors[i3] += (tempColor.r - colors[i3]) * lerp;
       colors[i3 + 1] += (tempColor.g - colors[i3 + 1]) * lerp;
       colors[i3 + 2] += (tempColor.b - colors[i3 + 2]) * lerp;

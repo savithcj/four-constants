@@ -106,7 +106,13 @@
   #controls .row { display: contents; }
   #controls .row[hidden] { display: none; }
   #controls label { font-family: var(--math); font-style: italic; font-size: 21px; line-height: 1; color: var(--ink); min-width: 16px; text-align: center; }
-  #controls output { font-size: 13px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+  /* each readout doubles as a reset for its own slider; it brightens once the slider is off its starting value */
+  #controls .val {
+    height: 40px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 8px; white-space: nowrap;
+    font-family: inherit; font-size: 13px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums;
+  }
+  #controls .val.changed { color: var(--ink); }
+  #controls .val:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   #controls input[type="range"] {
     -webkit-appearance: none; appearance: none;
     width: 100%; min-width: 0; height: 40px; margin: 0; background: transparent; cursor: pointer; touch-action: none;
@@ -148,7 +154,9 @@
   #sound[aria-pressed="true"] .on { display: inline; }
   #sound[aria-pressed="true"] .off { display: none; }
   #sound:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-  #paper span { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: var(--accent); }
+  /* inline text on one baseline (a flex row would centre the smaller "PDF" a little too high) */
+  #paper { display: inline-block; line-height: 44px; white-space: nowrap; }
+  #paper span { margin-left: 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: var(--accent); }
   #reset { margin-left: auto; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
   #reset[hidden] { display: inline-flex; visibility: hidden; }
   #paper:focus-visible, #reset:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -161,6 +169,7 @@
     #controls { column-gap: 8px; min-height: 144px; }
     #theme { top: 2px; right: 12px; }
     #controls input[type="range"] { height: 36px; }
+    #controls .val { height: 36px; }
     #modes button { min-height: 44px; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -179,10 +188,10 @@
   <footer>
     <div id="controls">
       <!-- stacked upward: phi keeps its place next to the buttons, and each new constant appears above the last -->
-      <div class="row" hidden><label for="ctl-i">i</label><input type="range" id="ctl-i" min="0" max="360" step="1" value="0"><output id="out-i" for="ctl-i">0°</output></div>
-      <div class="row" hidden><label for="ctl-pi">π</label><input type="range" id="ctl-pi" min="2" max="4.5" step="0.001" value="3.142"><output id="out-pi" for="ctl-pi">3.142</output></div>
-      <div class="row" hidden><label for="ctl-e">e</label><input type="range" id="ctl-e" min="1.5" max="4" step="0.001" value="2.718"><output id="out-e" for="ctl-e">2.718</output></div>
-      <div class="row"><label for="ctl-phi">φ</label><input type="range" id="ctl-phi" min="1" max="3" step="0.001" value="1.618"><output id="out-phi" for="ctl-phi">1.618</output></div>
+      <div class="row" hidden><label for="ctl-t">t</label><input type="range" id="ctl-t" min="-16" max="16" step="0.01" value="0" aria-label="Time: past to the left, now in the middle, future to the right"><button type="button" class="val" id="out-t" aria-label="Back to now">now</button></div>
+      <div class="row" hidden><label for="ctl-pi">π</label><input type="range" id="ctl-pi" min="2" max="4.5" step="0.001" value="3.142"><button type="button" class="val" id="out-pi" aria-label="Reset π to 3.142">3.142</button></div>
+      <div class="row" hidden><label for="ctl-e">e</label><input type="range" id="ctl-e" min="1.5" max="4" step="0.001" value="2.718"><button type="button" class="val" id="out-e" aria-label="Reset e to 2.718">2.718</button></div>
+      <div class="row"><label for="ctl-phi">φ</label><input type="range" id="ctl-phi" min="1" max="3" step="0.001" value="1.618"><button type="button" class="val" id="out-phi" aria-label="Reset φ to 1.618">1.618</button></div>
     </div>
     <div id="modes" role="group" aria-label="Dimension">
       <button type="button" id="mode-1" data-mode="1" aria-pressed="true">1D</button>
@@ -218,10 +227,13 @@
   var CONSTS = [
     { id: "phi", def: 1.618, exact: PHI, fmt: function (v) { return v.toFixed(3); } },
     { id: "e", def: 2.718, exact: Math.E, fmt: function (v) { return v.toFixed(3); } },
-    { id: "pi", def: 3.142, exact: PI, fmt: function (v) { return v.toFixed(3); } },
-    // i is a quarter turn, not a size: its slider is an angle, and it has magnitude 1 wherever it sits
-    { id: "i", def: 0, exact: 0, fmt: function (v) { return Math.round(v) + "°"; } }
+    { id: "pi", def: 3.142, exact: PI, fmt: function (v) { return v.toFixed(3); } }
   ];
+  // The fourth dimension is time. Its slider has "now" in the middle, the past to the left and the future
+  // to the right, and it stays wherever it is left. Measured in steps of the music (eighth notes).
+  var SPAN = 16;              // how far the slider reaches each way, in steps (two bars)
+  var timeOff = 0;            // where the slider sits: 0 is now, negative is the past
+  var scrubbing = false;      // true while the time slider is being dragged
   var raw = CONSTS.map(function (c) { return c.def; });
   // slider position n as a number; at its starting position it is the true constant, not the rounded one
   function val(n) { return raw[n] === CONSTS[n].def ? CONSTS[n].exact : raw[n]; }
@@ -233,28 +245,42 @@
   var mode = 1;
   var sliders = CONSTS.map(function (c) { return document.getElementById("ctl-" + c.id); });
   var outs = CONSTS.map(function (c) { return document.getElementById("out-" + c.id); });
-  var rowsEl = sliders.map(function (el) { return el.parentNode; });
+  var timeSlider = document.getElementById("ctl-t"), timeOut = document.getElementById("out-t");
+  // rows in the order the dimensions add them: phi, e, pi, then time
+  var rowsEl = sliders.concat([timeSlider]).map(function (el) { return el.parentNode; });
   var resetBtn = document.getElementById("reset");
 
   function showValues() {
     var changed = false;
     CONSTS.forEach(function (c, n) {
       outs[n].textContent = c.fmt(raw[n]);
+      outs[n].classList.toggle("changed", raw[n] !== c.def);
       if (raw[n] !== c.def) changed = true;
     });
+    if (timeOff !== 0) changed = true;
+    timeOut.classList.toggle("changed", timeOff !== 0);
+    var secs = Math.abs(timeOff * STEP).toFixed(1);
+    // a bare number, no unit: seconds, years, whatever the viewer likes
+    timeOut.textContent = timeOff === 0 || secs === "0.0" ? "now" : (timeOff < 0 ? "−" : "+") + secs;
     resetBtn.hidden = !changed;
     applySound();
   }
   function showControls() {
     rowsEl.forEach(function (r, n) { r.hidden = n >= mode; });
     sliders.forEach(function (el, n) { el.value = raw[n]; });
+    timeSlider.value = timeOff;
     showValues();
   }
   sliders.forEach(function (el, n) {
     el.addEventListener("input", function () { raw[n] = Number(el.value); showValues(); });
   });
+  // tapping a readout puts just that slider back to its starting value
+  outs.forEach(function (el, n) {
+    el.addEventListener("click", function () { raw[n] = CONSTS[n].def; sliders[n].value = raw[n]; showValues(); });
+  });
   resetBtn.addEventListener("click", function () {
     raw = CONSTS.map(function (c) { return c.def; });
+    timeOff = 0;
     showControls();
   });
 
@@ -308,12 +334,16 @@
     var lfo = ctx.createOscillator(), lfoDepth = ctx.createGain();
     lfo.frequency.value = 1; lfoDepth.gain.value = 0;
     lfo.connect(lfoDepth); lfoDepth.connect(bassFilter.frequency); lfo.start();
-    audio = { ctx: ctx, master: master, layers: layers, pad: padFilter, bass: bassFilter, bell: bell, echoBack: echoBack, lfo: lfo, lfoDepth: lfoDepth, step: 0, next: 0 };
+    // Two ways into each instrument. The running loop goes in through a "duck" gain, so it can drop back
+    // while time is being dragged; the notes that the drag replays go straight in at full level.
+    var live = [layers[0], padFilter, bassFilter, bell];
+    var ducks = live.map(function (dest) { var g = ctx.createGain(); g.connect(dest); return g; });
+    audio = { ctx: ctx, master: master, layers: layers, pad: padFilter, live: live, ducks: ducks, echoBack: echoBack, lfo: lfo, lfoDepth: lfoDepth, step: 0, next: 0 };
     applySound();
   }
   // Each constant's slider shapes the instrument its dimension adds:
   //   phi: how busy the arpeggio is    e: how bright the pad is
-  //   pi: how busy the bass is         i: how many bells ring, their pitch, and how long they echo
+  //   pi: how busy the bass is         t: the bell is lower in the past, higher in the future, and echoes longer away from now
   // These are the settings that change smoothly; the rest are read note by note in playStep.
   function applySound() {
     if (!audio) return;
@@ -323,8 +353,8 @@
     // a slow, fixed wobble on the bass
     audio.lfo.frequency.setTargetAtTime(1, now, 0.1);
     audio.lfoDepth.gain.setTargetAtTime(260, now, 0.1);
-    // i: how long the bell's echo keeps repeating
-    audio.echoBack.gain.setTargetAtTime(0.1 + (raw[3] / 360) * 0.65, now, 0.1);
+    // time: the further from now, the longer the bell's echo lingers
+    audio.echoBack.gain.setTargetAtTime(0.2 + (Math.abs(timeOff) / SPAN) * 0.5, now, 0.1);
   }
   // spreads n hits as evenly as possible over the 8 steps of a bar
   function hit(s, n) { return n > 0 && Math.floor((s * n) / 8) !== Math.floor(((s - 1) * n) / 8); }
@@ -337,36 +367,38 @@
     o.connect(g); g.connect(dest);
     o.start(t); o.stop(t + attack + decay + 0.05);
   }
-  function playStep(step, t) {
+  // Plays every instrument's notes for one step of the loop. `into` is the set of four instrument inputs
+  // to use: audio.ducks for the running loop, audio.live for notes replayed by dragging time.
+  function playStep(step, t, into) {
     var bar = Math.floor(step / 8), s = step % 8, c = CHORDS[bar];
     // phi, arpeggio: how many notes it plays per bar, from 2 (sparse) to 8 (every step), with the first one accented
     var arpHits = 2 + Math.round(((raw[0] - 1) / 2) * 6);
-    if (hit(s, arpHits)) note(audio.layers[0], "triangle", hz(c.tones[ARP[s]]), t, s === 0 ? 0.24 : 0.14, 0.006, 1.3 - arpHits * 0.1);
+    if (hit(s, arpHits)) note(into[0], "triangle", hz(c.tones[ARP[s]]), t, s === 0 ? 0.24 : 0.14, 0.006, 1.3 - arpHits * 0.1);
     // e, string pad: one swell per bar (its brightness is set in applySound)
     if (s === 0) {
       var pool = [c.tones[0], c.tones[2], c.tones[1], c.tones[3], c.tones[0] - 12];
       var level = 0.06 / Math.sqrt(pool.length);
       pool.forEach(function (m) {
-        note(audio.pad, "sawtooth", hz(m), t, level, 0.9, STEP * 8, -6);
-        note(audio.pad, "sawtooth", hz(m), t, level, 0.9, STEP * 8, 6);
+        note(into[1], "sawtooth", hz(m), t, level, 0.9, STEP * 8, -6);
+        note(into[1], "sawtooth", hz(m), t, level, 0.9, STEP * 8, 6);
       });
     }
     // pi, bass: how many notes it plays per bar, from 1 to 5
     var bassHits = 1 + Math.round(((raw[2] - 2) / 2.5) * 4);
-    if (hit(s, bassHits)) note(audio.bass, "triangle", hz(c.bass), t, s === 0 ? 0.3 : 0.2, 0.01, s === 0 ? 1.1 : 0.5);
-    // i, bell with echo: turning i adds bells (2 to 6 per bar) and steps their pitch up through the chord,
-    // one note per quarter turn (the length of the echo is set in applySound)
-    var bellHits = 2 + Math.round((raw[3] / 360) * 4);
-    if (hit((s + 6) % 8, bellHits)) {
-      var m = c.tones[(bar + s + Math.round(raw[3] / 90)) % 4] + 12;
-      note(audio.bell, "sine", hz(m), t, 0.07, 0.004, 1.6);
-      note(audio.bell, "sine", hz(m) * 2.76, t, 0.012, 0.004, 0.5);
+    if (hit(s, bassHits)) note(into[2], "triangle", hz(c.bass), t, s === 0 ? 0.3 : 0.2, 0.01, s === 0 ? 1.1 : 0.5);
+    // t, bell with echo: two per bar. Its pitch follows where time is parked: one chord note lower for every
+    // half bar into the past, one higher for every half bar into the future (up to an octave each way).
+    if (hit((s + 6) % 8, 2)) {
+      var n = ((bar + s) % 4) + Math.round(timeOff / 4);
+      var m = c.tones[((n % 4) + 4) % 4] + 12 + 12 * Math.floor(n / 4);
+      note(into[3], "sine", hz(m), t, 0.07, 0.004, 1.6);
+      note(into[3], "sine", hz(m) * 2.76, t, 0.012, 0.004, 0.5);
     }
   }
   function schedule() {
     if (!audio) return;
     while (audio.next < audio.ctx.currentTime + 0.2) {
-      playStep(audio.step, audio.next);
+      playStep(audio.step, audio.next, audio.ducks);
       audio.next += STEP;
       audio.step = (audio.step + 1) % 32;
     }
@@ -398,7 +430,7 @@
     } catch (err) {}
   }
   function runSound(on) {
-    clearInterval(soundTimer);
+    clearInterval(soundTimer); soundTimer = null;
     playThroughSilentSwitch(on);
     if (on) {
       // phones only start the audio engine after a tap; wait until it confirms before scheduling notes
@@ -429,6 +461,40 @@
   document.addEventListener("visibilitychange", function () {
     if (audio && soundOn) runSound(!document.hidden);
   });
+
+  // ---- Time travel: dragging the time slider replays every step of the music the handle passes, in the
+  // order it passes them (so backwards when dragged into the past). The loop itself never stops: it drops
+  // back while the handle is held and returns when it is released. The handle stays where it is left. ----
+  var scrubBase = 0; // the loop step that "now" was on when the drag began
+  function duck(on) {
+    if (!audio) return;
+    audio.ducks.forEach(function (g) { g.gain.setTargetAtTime(on ? 0.22 : 1, audio.ctx.currentTime, on ? 0.05 : 0.3); });
+  }
+  function moveTime(to) {
+    if (Math.abs(to) < 0.4) to = 0; // a small catch at "now", so it is easy to come back to
+    var from = timeOff;
+    if (audio && soundOn) {
+      if (!scrubbing) { scrubBase = audio.step; duck(true); }
+      var a = Math.floor(from), b = Math.floor(to), n = 0, at = audio.ctx.currentTime + 0.02, k2;
+      var stepAt = function (o) { return (((scrubBase + o) % 32) + 32) % 32; };
+      // at most six steps per movement, so a fast fling does not fire the whole loop at once
+      if (b > a) for (k2 = Math.max(a + 1, b - 5); k2 <= b; k2++) playStep(stepAt(k2), at + (n++) * 0.03, audio.live);
+      else if (b < a) for (k2 = Math.min(a, b + 6); k2 > b; k2--) playStep(stepAt(k2), at + (n++) * 0.03, audio.live);
+    }
+    scrubbing = true;
+    timeOff = to;
+    showValues();
+  }
+  function endScrub() {
+    if (!scrubbing) return;
+    scrubbing = false;
+    timeSlider.value = timeOff; // settle on "now" if the catch pulled it there
+    duck(false);
+  }
+  timeSlider.addEventListener("input", function () { moveTime(Number(timeSlider.value)); });
+  timeSlider.addEventListener("change", endScrub);
+  timeSlider.addEventListener("blur", endScrub);
+  timeOut.addEventListener("click", function () { timeOff = 0; scrubbing = false; duck(false); showControls(); });
 
   // ---- Theme: follows the device setting until the toggle is used, then remembers the choice ----
   var rootEl = document.documentElement, themeBtn = document.getElementById("theme");
@@ -601,10 +667,21 @@
     // 3D: neighbouring points sit one golden angle apart, 2 pi (1 - 1/phi)
     var stepAngle = 2 * pi * (1 - 1 / phi);
     spin3 += dt * 0.25;
-    // 4D: i turns the torus through the fourth axis by the slider's angle; the size of nothing changes
+    // 4D: the torus spins steadily like the other shapes. The time slider also turns it through the
+    // fourth axis: half a turn at either end. Five faint copies sit between where time is parked and "now",
+    // fading toward now, so the direction travelled shows. At "now" they all coincide.
     spin4 += dt * 0.2;
-    var turn = (raw[3] * PI) / 180, c1 = Math.cos(turn), s1 = Math.sin(turn);
-    var cs = Math.cos(spin4), sn = Math.sin(spin4);
+    // the spin follows time too: dragging into the past winds the rotation back, and letting go lets it carry on.
+    // Exaggerated so it reads clearly: one whole turn from "now" to either end of the slider
+    // (the true amount, for the time covered, would be about a fifth of that).
+    var spinAt = spin4 + (timeOff / SPAN) * 2 * PI;
+    var cs = Math.cos(spinAt), sn = Math.sin(spinAt);
+    var TRAIL = 1.6, cT = [], sT = [];
+    for (var g = 0; g < 5; g++) {
+      var back = Math.min(Math.abs(timeOff), (g / 4) * TRAIL) * (timeOff < 0 ? -1 : 1); // a step back toward now
+      var turn = ((timeOff - back) / (2 * SPAN)) * 2 * PI;
+      cT.push(Math.cos(turn)); sT.push(Math.sin(turn));
+    }
     var eta = Math.atan(phi / PHI), ringA = Math.cos(eta), ringB = Math.sin(eta); // phi sets the balance of the two circles
     var twist = lnE - 1;                                                          // e shears the grid around the torus
 
@@ -649,25 +726,30 @@
         hue = 0.58 + u * 0.14;
         light = 0.55;
       } else {
-        // 4D = phi e pi i: a torus in C^2 = R^4 made of two circles, z1 = e^(i alpha) and z2 = e^(i beta).
+        // 4D = phi e pi t: a torus in C^2 = R^4 made of two circles, z1 = e^(i alpha) and z2 = e^(i beta).
         // The pi slider is the half-turn each circle is drawn with, so away from pi the circles gap or overlap.
-        var alpha = (Math.floor(k / cols) / rows) * 2 * pi;
-        var beta = ((k % cols) / cols) * 2 * pi + twist * alpha;
+        var row = Math.floor(k / cols), col = k % cols;
+        var alpha = (row / rows) * 2 * pi;
+        var beta = (col / cols) * 2 * pi + twist * alpha;
         var x4 = Math.cos(alpha) * ringA;
         var y4 = Math.sin(alpha) * ringA;
         var z4 = Math.cos(beta) * ringB;
         var w4 = Math.sin(beta) * ringB;
+        // which moment this point shows: 0 is where time is parked, 4 is furthest along the trail toward now
+        var ghost = (row + col) % 5, c1 = cT[ghost], s1 = sT[ghost];
         // multiplying by the unit quaternion e^(i turn): two planes rotate together, and every point stays on the unit sphere
         var rx = x4 * c1 - w4 * s1;
         var rw = x4 * s1 + w4 * c1;
         var ry = y4 * c1 - z4 * s1;
         var rz = y4 * s1 + z4 * c1;
-        // stereographic projection from 4D down to 3D, then a slow ordinary spin so the picture is never still
+        // stereographic projection from 4D down to 3D, then the steady ordinary spin
         var proj = 2.4 / (1.6 - rw);
         var px = rx * proj, pz = rz * proj;
         tx = px * cs - pz * sn; ty = ry * proj; tz = px * sn + pz * cs;
+        var faint = timeOff === 0 ? 0 : ghost; // the trail copies are fainter; at "now" there is no trail
         hue = 0.78 + rw * 0.16;
-        light = 0.4 + (rw + 1) * 0.2;
+        light = 0.4 + (rw + 1) * 0.2 - faint * 0.06;
+        gain = 1 - faint * 0.17;
       }
 
       positions[i3] += (tx - positions[i3]) * lerp;

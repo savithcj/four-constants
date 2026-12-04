@@ -100,7 +100,7 @@
   #modes button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   @media (hover: hover) { #modes button:hover { border-color: var(--line-strong); } }
 
-  /* always as tall as four sliders, so the picture keeps one size in every dimension; the sliders in use sit at the bottom, next to the buttons */
+  /* always as tall as four sliders, so the picture keeps one size in every dimension; rows fill from the bottom up, so no slider ever moves */
   #controls { display: grid; grid-template-columns: auto 1fr 50px; align-items: center; align-content: end; column-gap: 10px; width: 100%; max-width: 420px; min-height: 160px; }
   /* one row per constant; a dimension shows as many rows as it has constants */
   #controls .row { display: contents; }
@@ -178,10 +178,11 @@
   </main>
   <footer>
     <div id="controls">
-      <div class="row"><label for="ctl-phi">φ</label><input type="range" id="ctl-phi" min="1" max="3" step="0.001" value="1.618"><output id="out-phi" for="ctl-phi">1.618</output></div>
-      <div class="row" hidden><label for="ctl-e">e</label><input type="range" id="ctl-e" min="1.5" max="4" step="0.001" value="2.718"><output id="out-e" for="ctl-e">2.718</output></div>
-      <div class="row" hidden><label for="ctl-pi">π</label><input type="range" id="ctl-pi" min="2" max="4.5" step="0.001" value="3.142"><output id="out-pi" for="ctl-pi">3.142</output></div>
+      <!-- stacked upward: phi keeps its place next to the buttons, and each new constant appears above the last -->
       <div class="row" hidden><label for="ctl-i">i</label><input type="range" id="ctl-i" min="0" max="360" step="1" value="0"><output id="out-i" for="ctl-i">0°</output></div>
+      <div class="row" hidden><label for="ctl-pi">π</label><input type="range" id="ctl-pi" min="2" max="4.5" step="0.001" value="3.142"><output id="out-pi" for="ctl-pi">3.142</output></div>
+      <div class="row" hidden><label for="ctl-e">e</label><input type="range" id="ctl-e" min="1.5" max="4" step="0.001" value="2.718"><output id="out-e" for="ctl-e">2.718</output></div>
+      <div class="row"><label for="ctl-phi">φ</label><input type="range" id="ctl-phi" min="1" max="3" step="0.001" value="1.618"><output id="out-phi" for="ctl-phi">1.618</output></div>
     </div>
     <div id="modes" role="group" aria-label="Dimension">
       <button type="button" id="mode-1" data-mode="1" aria-pressed="true">1D</button>
@@ -232,7 +233,7 @@
   var mode = 1;
   var sliders = CONSTS.map(function (c) { return document.getElementById("ctl-" + c.id); });
   var outs = CONSTS.map(function (c) { return document.getElementById("out-" + c.id); });
-  var rowsEl = Array.prototype.slice.call(document.querySelectorAll("#controls .row"));
+  var rowsEl = sliders.map(function (el) { return el.parentNode; });
   var resetBtn = document.getElementById("reset");
 
   function showValues() {

@@ -112,6 +112,12 @@
     font-family: inherit; font-size: 13px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums;
   }
   #controls .val.changed { color: var(--ink); }
+  /* the time row's readout is a transport button: pause, play, fast-forward or rewind, whichever is true right now */
+  #out-t { display: flex; align-items: center; justify-content: flex-end; color: var(--ink); }
+  #out-t path { display: none; }
+  #out-t[data-state="pause"] .i-pause, #out-t[data-state="play"] .i-play,
+  #out-t[data-state="ff"] .i-ff, #out-t[data-state="rw"] .i-rw { display: inline; }
+  #out-t[data-state="ff"], #out-t[data-state="rw"] { color: var(--accent); }
   #controls .val:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   #controls input[type="range"] {
     -webkit-appearance: none; appearance: none;
@@ -188,7 +194,14 @@
   <footer>
     <div id="controls">
       <!-- stacked upward: phi keeps its place next to the buttons, and each new constant appears above the last -->
-      <div class="row" hidden><label for="ctl-t">t</label><input type="range" id="ctl-t" min="-16" max="16" step="0.01" value="0" aria-label="Time: past to the left, now in the middle, future to the right"><button type="button" class="val" id="out-t" aria-label="Back to now">now</button></div>
+      <div class="row" hidden><label for="ctl-t">t</label><input type="range" id="ctl-t" min="-16" max="16" step="0.01" value="0" aria-label="Time: past to the left, now in the middle, future to the right"><button type="button" class="val" id="out-t" data-state="pause" aria-label="Pause">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path class="i-pause" d="M9 6v12M15 6v12"></path>
+            <path class="i-play" d="M8 5.5v13l10.5-6.5z"></path>
+            <path class="i-ff" d="M4 6.5v11l8-5.5zM12.5 6.5v11l8-5.5z"></path>
+            <path class="i-rw" d="M20 6.5v11l-8-5.5zM11.5 6.5v11l-8-5.5z"></path>
+          </svg>
+        </button></div>
       <div class="row" hidden><label for="ctl-pi">π</label><input type="range" id="ctl-pi" min="2" max="4.5" step="0.001" value="3.142"><button type="button" class="val" id="out-pi" aria-label="Reset π to 3.142">3.142</button></div>
       <div class="row" hidden><label for="ctl-e">e</label><input type="range" id="ctl-e" min="1.5" max="4" step="0.001" value="2.718"><button type="button" class="val" id="out-e" aria-label="Reset e to 2.718">2.718</button></div>
       <div class="row"><label for="ctl-phi">φ</label><input type="range" id="ctl-phi" min="1" max="3" step="0.001" value="1.618"><button type="button" class="val" id="out-phi" aria-label="Reset φ to 1.618">1.618</button></div>
@@ -229,11 +242,15 @@
     { id: "e", def: 2.718, exact: Math.E, fmt: function (v) { return v.toFixed(3); } },
     { id: "pi", def: 3.142, exact: PI, fmt: function (v) { return v.toFixed(3); } }
   ];
-  // The fourth dimension is time. Its slider has "now" in the middle, the past to the left and the future
-  // to the right, and it stays wherever it is left. Measured in steps of the music (eighth notes).
+  // The fourth dimension is time, and its slider works like a tape deck. "Now" is in the middle, where the
+  // tape plays. Pull the handle into the past or the future and everything stops while you hold it; let go
+  // and the tape runs back to now at speed (fast-forward from the past, rewind from the future). Paused,
+  // the handle stays wherever it is put. Positions are measured in steps of the music (eighth notes).
   var SPAN = 16;              // how far the slider reaches each way, in steps (two bars)
-  var timeOff = 0;            // where the slider sits: 0 is now, negative is the past
-  var scrubbing = false;      // true while the time slider is being dragged
+  var RETURN = 4;             // how many times normal speed the tape runs on its way back to now
+  var timeOff = 0;            // where the handle is: 0 is now, negative is the past
+  var holding = false;        // true while the time slider is held or dragged
+  var paused = false;         // true after the pause button is pressed, until play is pressed
   var raw = CONSTS.map(function (c) { return c.def; });
   // slider position n as a number; at its starting position it is the true constant, not the rounded one
   function val(n) { return raw[n] === CONSTS[n].def ? CONSTS[n].exact : raw[n]; }
@@ -257,11 +274,6 @@
       outs[n].classList.toggle("changed", raw[n] !== c.def);
       if (raw[n] !== c.def) changed = true;
     });
-    if (timeOff !== 0) changed = true;
-    timeOut.classList.toggle("changed", timeOff !== 0);
-    var secs = Math.abs(timeOff * STEP).toFixed(1);
-    // a bare number, no unit: seconds, years, whatever the viewer likes
-    timeOut.textContent = timeOff === 0 || secs === "0.0" ? "now" : (timeOff < 0 ? "−" : "+") + secs;
     resetBtn.hidden = !changed;
     applySound();
   }
@@ -280,8 +292,7 @@
   });
   resetBtn.addEventListener("click", function () {
     raw = CONSTS.map(function (c) { return c.def; });
-    timeOff = 0;
-    showControls();
+    showControls(); // time is not a setting, so Reset leaves it alone
   });
 
   function setMode(m) {
@@ -290,8 +301,12 @@
     buttons.forEach(function (b) {
       b.setAttribute("aria-pressed", b.getAttribute("data-mode") === String(m) ? "true" : "false");
     });
+    // the transport only exists in 4D: leaving it puts the tape back at now, playing
+    if (m !== 4) { paused = false; holding = false; timeOff = 0; }
     showControls();
+    showTransport();
     syncLayers();
+    syncLoop();
   }
   buttons.forEach(function (b) {
     b.addEventListener("click", function () { setMode(Number(b.getAttribute("data-mode"))); });
@@ -343,7 +358,7 @@
   }
   // Each constant's slider shapes the instrument its dimension adds:
   //   phi: how busy the arpeggio is    e: how bright the pad is
-  //   pi: how busy the bass is         t: the bell is lower in the past, higher in the future, and echoes longer away from now
+  //   pi: how busy the bass is         (the fourth instrument, the bell, belongs to time: see the tape deck below)
   // These are the settings that change smoothly; the rest are read note by note in playStep.
   function applySound() {
     if (!audio) return;
@@ -353,12 +368,13 @@
     // a slow, fixed wobble on the bass
     audio.lfo.frequency.setTargetAtTime(1, now, 0.1);
     audio.lfoDepth.gain.setTargetAtTime(260, now, 0.1);
-    // time: the further from now, the longer the bell's echo lingers
-    audio.echoBack.gain.setTargetAtTime(0.2 + (Math.abs(timeOff) / SPAN) * 0.5, now, 0.1);
+    audio.echoBack.gain.setTargetAtTime(0.3, now, 0.1);
   }
   // spreads n hits as evenly as possible over the 8 steps of a bar
   function hit(s, n) { return n > 0 && Math.floor((s * n) / 8) !== Math.floor(((s - 1) * n) / 8); }
+  var quick = false; // set while the tape is running fast, so notes are clipped short and do not pile up
   function note(dest, type, freq, t, peak, attack, decay, detune) {
+    if (quick) { attack = Math.min(attack, 0.02); decay = Math.min(decay * 0.3, 0.22); peak *= 0.8; }
     var o = audio.ctx.createOscillator(), g = audio.ctx.createGain();
     o.type = type; o.frequency.value = freq; if (detune) o.detune.value = detune;
     g.gain.setValueAtTime(0.0001, t);
@@ -386,11 +402,9 @@
     // pi, bass: how many notes it plays per bar, from 1 to 5
     var bassHits = 1 + Math.round(((raw[2] - 2) / 2.5) * 4);
     if (hit(s, bassHits)) note(into[2], "triangle", hz(c.bass), t, s === 0 ? 0.3 : 0.2, 0.01, s === 0 ? 1.1 : 0.5);
-    // t, bell with echo: two per bar. Its pitch follows where time is parked: one chord note lower for every
-    // half bar into the past, one higher for every half bar into the future (up to an octave each way).
+    // the fourth instrument, a bell with echo: two per bar
     if (hit((s + 6) % 8, 2)) {
-      var n = ((bar + s) % 4) + Math.round(timeOff / 4);
-      var m = c.tones[((n % 4) + 4) % 4] + 12 + 12 * Math.floor(n / 4);
+      var m = c.tones[(bar + s) % 4] + 12;
       note(into[3], "sine", hz(m), t, 0.07, 0.004, 1.6);
       note(into[3], "sine", hz(m) * 2.76, t, 0.012, 0.004, 0.5);
     }
@@ -401,6 +415,26 @@
       playStep(audio.step, audio.next, audio.ducks);
       audio.next += STEP;
       audio.step = (audio.step + 1) % 32;
+    }
+  }
+  // The loop runs only while the tape is playing at now. Held, paused or on its way back, it is silent
+  // and the notes come from the handle's own movement instead.
+  function loopShouldRun() {
+    return !!audio && soundOn && !document.hidden && !(mode === 4 && (paused || holding || timeOff !== 0));
+  }
+  function syncLoop() {
+    if (!audio) return;
+    var now = audio.ctx.currentTime;
+    if (loopShouldRun()) {
+      if (soundTimer) return;
+      audio.ducks.forEach(function (g) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(1, now, 0.02); });
+      audio.next = now + 0.06; // carries on from the step it stopped at
+      schedule();
+      soundTimer = setInterval(schedule, 25);
+    } else {
+      clearInterval(soundTimer); soundTimer = null;
+      // let what is already sounding die away quickly, so the tape really does stop
+      audio.ducks.forEach(function (g) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(0, now, 0.06); });
     }
   }
   function syncLayers() {
@@ -436,12 +470,10 @@
       // phones only start the audio engine after a tap; wait until it confirms before scheduling notes
       var begin = function () {
         if (!soundOn || document.hidden) return;
-        clearInterval(soundTimer);
-        audio.next = audio.ctx.currentTime + 0.08;
+        clearInterval(soundTimer); soundTimer = null;
         audio.master.gain.setTargetAtTime(0.9, audio.ctx.currentTime, 0.2);
         syncLayers();
-        schedule();
-        soundTimer = setInterval(schedule, 25);
+        syncLoop();
       };
       var ready = audio.ctx.resume();
       if (ready && ready.then) ready.then(begin, begin); else begin();
@@ -462,39 +494,67 @@
     if (audio && soundOn) runSound(!document.hidden);
   });
 
-  // ---- Time travel: dragging the time slider replays every step of the music the handle passes, in the
-  // order it passes them (so backwards when dragged into the past). The loop itself never stops: it drops
-  // back while the handle is held and returns when it is released. The handle stays where it is left. ----
-  var scrubBase = 0; // the loop step that "now" was on when the drag began
-  function duck(on) {
-    if (!audio) return;
-    audio.ducks.forEach(function (g) { g.gain.setTargetAtTime(on ? 0.22 : 1, audio.ctx.currentTime, on ? 0.05 : 0.3); });
+  // ---- The tape deck. Moving the handle (by hand, or on its own way back to now) replays every step of
+  // the music it passes, in the order it passes them: forwards toward the future, backwards toward the past. ----
+  function stepAt(o) { return (((audio.step + o) % 32) + 32) % 32; } // audio.step is the step waiting at "now"
+  // plays the steps between two handle positions; `fast` clips the notes for fast-forward and rewind
+  function playPassed(from, to, fast) {
+    if (!audio || !soundOn) return;
+    var a = Math.floor(from), b = Math.floor(to), n = 0, at = audio.ctx.currentTime + 0.02, k2;
+    quick = fast;
+    // at most six steps per movement, so a fast fling does not fire the whole loop at once.
+    // The step at "now" itself is left for the loop to play when it starts again.
+    if (b > a) { for (k2 = Math.max(a + 1, b - 5); k2 <= b; k2++) if (k2 !== 0) playStep(stepAt(k2), at + (n++) * 0.03, audio.live); }
+    else if (b < a) { for (k2 = Math.min(a, b + 6); k2 > b; k2--) if (k2 !== 0) playStep(stepAt(k2), at + (n++) * 0.03, audio.live); }
+    quick = false;
   }
-  function moveTime(to) {
-    if (Math.abs(to) < 0.4) to = 0; // a small catch at "now", so it is easy to come back to
-    var from = timeOff;
-    if (audio && soundOn) {
-      if (!scrubbing) { scrubBase = audio.step; duck(true); }
-      var a = Math.floor(from), b = Math.floor(to), n = 0, at = audio.ctx.currentTime + 0.02, k2;
-      var stepAt = function (o) { return (((scrubBase + o) % 32) + 32) % 32; };
-      // at most six steps per movement, so a fast fling does not fire the whole loop at once
-      if (b > a) for (k2 = Math.max(a + 1, b - 5); k2 <= b; k2++) playStep(stepAt(k2), at + (n++) * 0.03, audio.live);
-      else if (b < a) for (k2 = Math.min(a, b + 6); k2 > b; k2--) playStep(stepAt(k2), at + (n++) * 0.03, audio.live);
-    }
-    scrubbing = true;
-    timeOff = to;
-    showValues();
+  // which of the four states the button shows
+  function showTransport() {
+    var st = paused ? "play" : timeOff < 0 ? "ff" : timeOff > 0 ? "rw" : "pause";
+    if (timeOut.getAttribute("data-state") === st) return;
+    timeOut.setAttribute("data-state", st);
+    timeOut.setAttribute("aria-label", { pause: "Pause", play: "Play", ff: "Fast-forwarding to now. Pause", rw: "Rewinding to now. Pause" }[st]);
   }
-  function endScrub() {
-    if (!scrubbing) return;
-    scrubbing = false;
+  function grab() { if (!holding) { holding = true; syncLoop(); } }
+  function letGo() {
+    if (!holding) return;
+    holding = false;
     timeSlider.value = timeOff; // settle on "now" if the catch pulled it there
-    duck(false);
+    showTransport();
+    syncLoop(); // at now and not paused, the tape simply plays on; anywhere else, frame() runs it back
   }
-  timeSlider.addEventListener("input", function () { moveTime(Number(timeSlider.value)); });
-  timeSlider.addEventListener("change", endScrub);
-  timeSlider.addEventListener("blur", endScrub);
-  timeOut.addEventListener("click", function () { timeOff = 0; scrubbing = false; duck(false); showControls(); });
+  timeSlider.addEventListener("pointerdown", grab);
+  timeSlider.addEventListener("input", function () {
+    grab();
+    var to = Number(timeSlider.value);
+    if (Math.abs(to) < 0.4) to = 0; // a small catch at "now"
+    playPassed(timeOff, to, false);
+    timeOff = to;
+    showTransport();
+  });
+  timeSlider.addEventListener("change", letGo);
+  timeSlider.addEventListener("pointerup", letGo);
+  timeSlider.addEventListener("pointercancel", letGo);
+  timeSlider.addEventListener("blur", letGo);
+  timeOut.addEventListener("click", function () {
+    paused = !paused;
+    showTransport();
+    syncLoop();
+  });
+  // called every frame: when released away from now (and not paused), run the tape back to now at speed.
+  // Returns how fast time is moving for the picture: 1 playing, 0 stopped, +/-RETURN on the way back.
+  function runTape(delta) {
+    if (mode !== 4) return 1;
+    if (paused || holding) return 0;
+    if (timeOff === 0) return 1;
+    var dir = timeOff < 0 ? 1 : -1, amt = (delta / STEP) * RETURN;
+    var to = dir > 0 ? Math.min(0, timeOff + amt) : Math.max(0, timeOff - amt);
+    playPassed(timeOff, to, true);
+    timeOff = to;
+    timeSlider.value = to;
+    if (to === 0) { showTransport(); syncLoop(); }
+    return dir * RETURN;
+  }
 
   // ---- Theme: follows the device setting until the toggle is used, then remembers the choice ----
   var rootEl = document.documentElement, themeBtn = document.getElementById("theme");
@@ -670,12 +730,9 @@
     // 4D: the torus spins steadily like the other shapes. The time slider also turns it through the
     // fourth axis: half a turn at either end. Five faint copies sit between where time is parked and "now",
     // fading toward now, so the direction travelled shows. At "now" they all coincide.
-    spin4 += dt * 0.2;
-    // the spin follows time too: dragging into the past winds the rotation back, and letting go lets it carry on.
-    // Exaggerated so it reads clearly: one whole turn from "now" to either end of the slider
-    // (the true amount, for the time covered, would be about a fifth of that).
-    var spinAt = spin4 + (timeOff / SPAN) * 2 * PI;
-    var cs = Math.cos(spinAt), sn = Math.sin(spinAt);
+    var tape = runTape(delta); // 1 playing, 0 held or paused, +/-4 running back to now
+    spin4 += dt * 0.2 * tape;
+    var cs = Math.cos(spin4), sn = Math.sin(spin4);
     var TRAIL = 1.6, cT = [], sT = [];
     for (var g = 0; g < 5; g++) {
       var back = Math.min(Math.abs(timeOff), (g / 4) * TRAIL) * (timeOff < 0 ? -1 : 1); // a step back toward now
